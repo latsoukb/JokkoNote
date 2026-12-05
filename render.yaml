@@ -14,3 +14,9 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Inscriptions prof fermees par defaut (mettre true pour creer un compte, puis false).
+      - key: JOKKO_ALLOW_REGISTER
+        value: 'false'
+      # Compte demo diop : jamais en production (true = dev local uniquement).
+      - key: JOKKO_SEED_DEMO
+        value: 'false'

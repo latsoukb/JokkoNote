@@ -10,6 +10,33 @@ export const COMM_TYPES = {
 
 const syncBase = () => (process.env.REACT_APP_JOKKO_SYNC_URL || '').replace(/\/$/, '');
 
+// Token de session prof (sessionStorage, 24 h cote serveur).
+const TOKEN_KEY = 'jokko-teacher-token';
+
+export const getAuthToken = () => {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const setAuthToken = (token) => {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+};
+
+export const clearAuthToken = () => setAuthToken('');
+
+const authHeaders = () => {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 const readFile = async (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -96,7 +123,8 @@ export const registerTeacher = async (login, password, displayName) => {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(authApiError(res, data, 'Inscription impossible'));
-  return data.teacher;
+  if (data.token) setAuthToken(data.token);
+  return { teacher: data.teacher, token: data.token || null };
 };
 
 export const loginTeacher = async (login, password) => {
@@ -109,13 +137,16 @@ export const loginTeacher = async (login, password) => {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(authApiError(res, data, 'Connexion impossible'));
-  return data.teacher;
+  if (data.token) setAuthToken(data.token);
+  return { teacher: data.teacher, token: data.token || null };
 };
 
 export const fetchTeacherClasses = async (teacherId) => {
   const base = syncBase();
   if (!base) return [];
-  const res = await fetch(`${base}/teachers/${encodeURIComponent(teacherId)}/classes`);
+  const res = await fetch(`${base}/teachers/${encodeURIComponent(teacherId)}/classes`, {
+    headers: { ...authHeaders() },
+  });
   if (!res.ok) return [];
   const data = await res.json();
   return data.classes || [];
@@ -126,7 +157,7 @@ export const createClass = async (teacherId, { classId, name }) => {
   if (!base) throw new Error('Sync non configuré');
   const res = await fetch(`${base}/classes`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ classId, name, teacherId }),
   });
   const data = await res.json().catch(() => ({}));
@@ -139,7 +170,7 @@ export const updateClass = async (classId, { name, teacherId }) => {
   if (!base) throw new Error('Sync non configuré');
   const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ name, teacherId }),
   });
   const data = await res.json().catch(() => ({}));
@@ -152,7 +183,7 @@ export const deleteClassApi = async (classId, teacherId) => {
   if (!base) throw new Error('Sync non configuré');
   const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}`, {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ teacherId }),
   });
   const data = await res.json().catch(() => ({}));
@@ -163,7 +194,9 @@ export const deleteClassApi = async (classId, teacherId) => {
 export const fetchClassDetails = async (classId) => {
   const base = syncBase();
   if (!base) throw new Error('Sync non configuré');
-  const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}`);
+  const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}`, {
+    headers: { ...authHeaders() },
+  });
   if (!res.ok) throw new Error('Classe introuvable');
   return res.json();
 };
@@ -173,7 +206,7 @@ export const enrollStudent = async (classId, deviceId, displayName) => {
   if (!base) throw new Error('Sync non configuré');
   const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}/students`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ deviceId: normalizeDeviceId(deviceId), displayName }),
   });
   if (!res.ok) throw new Error('Inscription impossible');
@@ -185,7 +218,7 @@ export const removeStudent = async (classId, deviceId) => {
   if (!base) return;
   await fetch(
     `${base}/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(normalizeDeviceId(deviceId))}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', headers: { ...authHeaders() } },
   );
 };
 
@@ -194,7 +227,7 @@ export const pushClassCommunication = async (classId, payload) => {
   if (!base) throw new Error('REACT_APP_JOKKO_SYNC_URL non configuré');
   const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}/communications`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error('Envoi impossible');
@@ -206,7 +239,7 @@ export const deleteCommunication = async (classId, commId) => {
   if (!base) throw new Error('Sync non configuré');
   const res = await fetch(
     `${base}/classes/${encodeURIComponent(classId)}/communications/${encodeURIComponent(commId)}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', headers: { ...authHeaders() } },
   );
   if (!res.ok) throw new Error('Suppression impossible');
   return res.json();

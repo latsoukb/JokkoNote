@@ -211,9 +211,6 @@ const TeacherLogin = () => {
               ? 'Créer mon compte'
               : 'Connexion'}
         </Button>
-        {mode === 'login' && (
-          <p className={`text-xs mt-4 ${JOKKO.muted}`}>Démo : diop / jokko2026</p>
-        )}
       </form>
     </div>
   );

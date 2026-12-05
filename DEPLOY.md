@@ -7,7 +7,7 @@
 
 ## Étape A0 — Table profs Supabase (si connexion / création compte échoue)
 
-Si JokkoNote affiche *« Table jokko_teachers absente »* ou *« Identifiants incorrects »* avec `diop` / `jokko2026` :
+Si JokkoNote affiche *« Table jokko_teachers absente »* ou *« Identifiants incorrects »* :
 
 1. Ouvre ton projet **Supabase** → **SQL Editor**
 2. Colle le contenu de `server/supabase-migration-teachers.sql` du repo
@@ -15,6 +15,14 @@ Si JokkoNote affiche *« Table jokko_teachers absente »* ou *« Identifiants in
 4. Redémarre le service **jokko-sync** sur Render (ou attends le prochain déploiement)
 
 Vérification : `https://TON-URL-RENDER/health` doit afficher `"teachers":"supabase"`.
+
+## Étape A0bis — Créer le premier compte prof
+
+Les inscriptions sont fermées par défaut (sécurité). Pour créer le premier compte :
+
+1. Sur Render → service **jokko-sync** → Environment → ajoute `JOKKO_ALLOW_REGISTER` = `true`
+2. Redémarre le service, crée ton compte dans JokkoNote (Inscription)
+3. Remets `JOKKO_ALLOW_REGISTER` = `false` et redémarre (sinon n'importe qui peut créer un compte prof)
 
 ---
 
@@ -45,5 +53,5 @@ Ce script enregistre l’URL sur GitHub (JokkoNote + SeNote) et relance les dép
 | SeNote | Élève | https://latsoukb.github.io/SeNote/ |
 | Sync | (invisible) | ton URL Render |
 
-Connexion prof démo : `diop` / `jokko2026`  
+Connexion prof : crée ton compte (voir étape A0bis).  
 Code classe élève : `MATH-6A`

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from 'node:crypto';
 import http from 'node:http';
 import {
   deleteClass,
@@ -12,18 +13,40 @@ import {
   createTeacherRecord,
   findTeacherByLogin,
   publicTeacher,
+  removeDemoTeacherIfPresent,
   saveTeacher,
   seedDemoTeacherIfEmpty,
   teachersStorageMode,
   verifyTeacherPassword,
 } from './teachers.mjs';
 
-const SERVER_VERSION = 2;
+const SERVER_VERSION = 3;
+
+// Inscription ouverte uniquement si JOKKO_ALLOW_REGISTER=true (creation du 1er compte).
+const ALLOW_REGISTER = process.env.JOKKO_ALLOW_REGISTER === 'true';
+// Origines autorisees : apps SeNote / JokkoNote (GitHub Pages), APK (https://localhost), dev local.
+const ALLOWED_ORIGINS = (process.env.JOKKO_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+if (!ALLOWED_ORIGINS.length) {
+  ALLOWED_ORIGINS.push(
+    'https://latsoukb.github.io',
+    'https://localhost',
+    'http://localhost:3000',
+    'http://localhost:3001'
+  );
+}
 
 try {
-  await seedDemoTeacherIfEmpty();
+  // Dev local uniquement : compte demo. Sinon on le supprime s'il existe.
+  if (process.env.JOKKO_SEED_DEMO === 'true') {
+    await seedDemoTeacherIfEmpty();
+  } else {
+    await removeDemoTeacherIfPresent();
+  }
 } catch (err) {
-  console.error('Seed prof démo ignoré:', err.message);
+  console.error('Compte démo ignoré:', err.message);
 }
 
 const PORT = Number(process.env.PORT || 8787);
@@ -34,14 +57,62 @@ const readBody = async (req) => {
   return body ? JSON.parse(body) : {};
 };
 
-const cors = (res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+const cors = (req, res) => {
+  // Origine refletee uniquement si autorisee (plus de Allow-Origin: *).
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 };
 
-const send = (res, status, body) => {
-  cors(res);
+/* ── Sessions prof (token aleatoire, 24 h, en memoire) ── */
+
+const sessions = new Map();
+
+const createSession = (teacherId) => {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { teacherId, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+  return token;
+};
+
+const verifySession = (req) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return null;
+  const session = sessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt < Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+  return session.teacherId;
+};
+
+// 401 si pas de token prof valide. Renvoie le teacherId ou null (reponse deja envoyee).
+const requireTeacher = (req, res) => {
+  const teacherId = verifySession(req);
+  if (!teacherId) {
+    send(req, res, 401, { error: 'Session prof requise — reconnectez-vous.' });
+    return null;
+  }
+  return teacherId;
+};
+
+// 403 si la classe n'appartient pas au prof connecte.
+const requireClassOwner = async (req, res, classId, teacherId) => {
+  const store = await readClass(classId);
+  if (store.teacherId && store.teacherId !== teacherId) {
+    send(req, res, 403, { error: 'Non autorisé' });
+    return null;
+  }
+  return store;
+};
+
+const send = (req, res, status, body) => {
+  cors(req, res);
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
 };
@@ -115,7 +186,7 @@ const findClassesForDevice = async (deviceId) => {
 const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') {
-      cors(res);
+      cors(req, res);
       res.writeHead(204);
       res.end();
       return;
@@ -125,7 +196,7 @@ const server = http.createServer(async (req, res) => {
     const parts = url.pathname.split('/').filter(Boolean);
 
     if (req.method === 'GET' && url.pathname === '/health') {
-      send(res, 200, {
+      send(req, res, 200, {
         ok: true,
         storage: storageMode,
         teachers: teachersStorageMode(),
@@ -148,23 +219,28 @@ const server = http.createServer(async (req, res) => {
         }
       }
       communications.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      send(res, 200, { enrolled: classIds.length > 0, classIds, communications });
+      send(req, res, 200, { enrolled: classIds.length > 0, classIds, communications });
       return;
     }
 
     if (parts[0] === 'auth' && parts[1] === 'register' && req.method === 'POST') {
+      // Inscriptions fermees par defaut : JOKKO_ALLOW_REGISTER=true pour creer un compte.
+      if (!ALLOW_REGISTER) {
+        send(req, res, 403, { error: 'Inscriptions fermées — contactez l’administrateur.' });
+        return;
+      }
       const { login, password, displayName } = await readBody(req);
       if (!login?.trim() || !password || password.length < 6) {
-        send(res, 400, { error: 'Identifiant et mot de passe (6 car. min.) requis' });
+        send(req, res, 400, { error: 'Identifiant et mot de passe (6 car. min.) requis' });
         return;
       }
       if (await findTeacherByLogin(login)) {
-        send(res, 409, { error: 'Identifiant déjà utilisé' });
+        send(req, res, 409, { error: 'Identifiant déjà utilisé' });
         return;
       }
       const teacher = createTeacherRecord(login, password, displayName);
       await saveTeacher(teacher);
-      send(res, 201, { teacher: publicTeacher(teacher) });
+      send(req, res, 201, { teacher: publicTeacher(teacher) });
       return;
     }
 
@@ -172,15 +248,22 @@ const server = http.createServer(async (req, res) => {
       const { login, password } = await readBody(req);
       const teacher = await findTeacherByLogin(login);
       if (!teacher || !verifyTeacherPassword(teacher, password)) {
-        send(res, 401, { error: 'Identifiant ou mot de passe incorrect' });
+        send(req, res, 401, { error: 'Identifiant ou mot de passe incorrect' });
         return;
       }
-      send(res, 200, { teacher: publicTeacher(teacher) });
+      const token = createSession(teacher.id);
+      send(req, res, 200, { teacher: publicTeacher(teacher), token });
       return;
     }
 
     if (parts[0] === 'teachers' && parts[2] === 'classes' && req.method === 'GET') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const teacherId = decodeURIComponent(parts[1]);
+      if (teacherId !== sessionTeacherId) {
+        send(req, res, 403, { error: 'Non autorisé' });
+        return;
+      }
       const ids = await listClassIds();
       const classes = [];
       for (const id of ids) {
@@ -194,23 +277,26 @@ const server = http.createServer(async (req, res) => {
         }
       }
       classes.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-      send(res, 200, { classes });
+      send(req, res, 200, { classes });
       return;
     }
 
     if (parts[0] === 'classes' && parts.length === 1 && req.method === 'POST') {
-      const { classId, name, teacherId } = await readBody(req);
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
+      const { classId, name } = await readBody(req);
+      const teacherId = sessionTeacherId;
       const rawId = (classId || `CLS-${Date.now().toString(36).toUpperCase()}`)
         .trim()
         .toUpperCase()
         .replace(/[^A-Z0-9-]/g, '');
-      if (!rawId || !teacherId) {
-        send(res, 400, { error: 'classId et teacherId requis' });
+      if (!rawId) {
+        send(req, res, 400, { error: 'classId requis' });
         return;
       }
       const ids = await listClassIds();
       if (ids.includes(rawId)) {
-        send(res, 409, { error: 'Cette classe existe déjà' });
+        send(req, res, 409, { error: 'Cette classe existe déjà' });
         return;
       }
       const store = {
@@ -219,52 +305,56 @@ const server = http.createServer(async (req, res) => {
         teacherId,
       };
       await writeClass(rawId, store);
-      send(res, 201, { class: { id: store.classId, name: store.name } });
+      send(req, res, 201, { class: { id: store.classId, name: store.name } });
       return;
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'GET') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
-      send(res, 200, await readClass(classId));
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
+      send(req, res, 200, store);
       return;
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'PATCH') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
-      const { name, teacherId } = await readBody(req);
-      const store = await readClass(classId);
-      if (teacherId && store.teacherId && store.teacherId !== teacherId) {
-        send(res, 403, { error: 'Non autorisé' });
-        return;
-      }
+      const { name } = await readBody(req);
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
       if (name?.trim()) store.name = name.trim();
       await writeClass(classId, store);
-      send(res, 200, { class: { id: store.classId, name: store.name } });
+      send(req, res, 200, { class: { id: store.classId, name: store.name } });
       return;
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'DELETE') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
-      const { teacherId } = await readBody(req);
-      const store = await readClass(classId);
-      if (teacherId && store.teacherId && store.teacherId !== teacherId) {
-        send(res, 403, { error: 'Non autorisé' });
-        return;
-      }
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
       await deleteClass(classId);
-      send(res, 200, { ok: true });
+      send(req, res, 200, { ok: true });
       return;
     }
 
     if (parts[0] === 'classes' && parts[2] === 'students' && parts.length === 3 && req.method === 'POST') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
       const { deviceId, displayName } = await readBody(req);
       const normalizedId = normalizeDeviceId(deviceId);
       if (!normalizedId) {
-        send(res, 400, { error: 'deviceId requis' });
+        send(req, res, 400, { error: 'deviceId requis' });
         return;
       }
-      const store = await readClass(classId);
       const existing = store.students.find((s) => deviceIdsMatch(normalizedId, s.deviceId));
       if (existing) {
         existing.displayName = displayName?.trim() || existing.displayName;
@@ -277,17 +367,20 @@ const server = http.createServer(async (req, res) => {
         });
       }
       await writeClass(classId, store);
-      send(res, 201, { ok: true });
+      send(req, res, 201, { ok: true });
       return;
     }
 
     if (parts[0] === 'classes' && parts[2] === 'students' && parts.length === 4 && req.method === 'DELETE') {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const deviceId = decodeURIComponent(parts[3]);
-      const store = await readClass(classId);
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
       store.students = store.students.filter((s) => !deviceIdsMatch(deviceId, s.deviceId));
       await writeClass(classId, store);
-      send(res, 200, { ok: true });
+      send(req, res, 200, { ok: true });
       return;
     }
 
@@ -297,17 +390,20 @@ const server = http.createServer(async (req, res) => {
       parts.length === 4 &&
       req.method === 'DELETE'
     ) {
+      const sessionTeacherId = requireTeacher(req, res);
+      if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const commId = decodeURIComponent(parts[3]);
-      const store = await readClass(classId);
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      if (!store) return;
       const before = store.communications.length;
       store.communications = store.communications.filter((c) => c.id !== commId);
       if (store.communications.length === before) {
-        send(res, 404, { error: 'Message introuvable' });
+        send(req, res, 404, { error: 'Message introuvable' });
         return;
       }
       await writeClass(classId, store);
-      send(res, 200, { ok: true });
+      send(req, res, 200, { ok: true });
       return;
     }
 
@@ -322,23 +418,29 @@ const server = http.createServer(async (req, res) => {
       const store = await readClass(classId);
       const comm = store.communications.find((c) => c.id === commId);
       if (!comm) {
-        send(res, 404, { error: 'Message introuvable' });
+        send(req, res, 404, { error: 'Message introuvable' });
         return;
       }
-      send(res, 200, { ...comm, classId });
+      send(req, res, 200, { ...comm, classId });
       return;
     }
 
     if (parts[0] === 'classes' && parts[2] === 'communications' && parts.length === 3) {
       const classId = decodeURIComponent(parts[1]);
       if (req.method === 'GET') {
-        const store = await readClass(classId);
-        send(res, 200, { communications: store.communications });
+        const sessionTeacherId = requireTeacher(req, res);
+        if (!sessionTeacherId) return;
+        const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+        if (!store) return;
+        send(req, res, 200, { communications: store.communications });
         return;
       }
       if (req.method === 'POST') {
+        const sessionTeacherId = requireTeacher(req, res);
+        if (!sessionTeacherId) return;
         const payload = await readBody(req);
-        const store = await readClass(classId);
+        const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+        if (!store) return;
         const targets = Array.isArray(payload.targetDeviceIds)
           ? payload.targetDeviceIds.map(normalizeDeviceId).filter(Boolean)
           : null;
@@ -358,7 +460,7 @@ const server = http.createServer(async (req, res) => {
         };
         store.communications.unshift(comm);
         await writeClass(classId, store);
-        send(res, 201, comm);
+        send(req, res, 201, comm);
         return;
       }
     }
@@ -386,14 +488,14 @@ const server = http.createServer(async (req, res) => {
         else comm.readBy.push(entry);
         await writeClass(classId, store);
       }
-      send(res, 200, { ok: true });
+      send(req, res, 200, { ok: true });
       return;
     }
 
-    send(res, 404, { error: 'Not found' });
+    send(req, res, 404, { error: 'Not found' });
   } catch (err) {
     console.error(err);
-    send(res, 500, { error: err.message || 'Erreur serveur' });
+    send(req, res, 500, { error: err.message || 'Erreur serveur' });
   }
 });
 

@@ -182,10 +182,45 @@ export const saveTeacher = async (teacher) => {
 };
 
 export const seedDemoTeacherIfEmpty = async () => {
+  // Compte demo uniquement en dev local (JOKKO_SEED_DEMO=true).
+  // Jamais en production : ses identifiants sont publics.
+  if (process.env.JOKKO_SEED_DEMO !== 'true') return false;
   const list = await listTeachers();
-  if (list.some((t) => t.login === 'diop')) return;
+  if (list.some((t) => t.login === 'diop')) return false;
   const demo = createTeacherRecord('diop', 'jokko2026', 'M. Diop');
   demo.id = 't-diop';
   await saveTeacher(demo);
   console.log(`Compte démo créé (${teachersStorageMode()}) : diop / jokko2026`);
+  return true;
+};
+
+const deleteTeacherFile = (login) => {
+  const list = readTeachersFile();
+  const kept = list.filter((t) => t.login !== login);
+  if (kept.length === list.length) return false;
+  writeTeachersFile(kept);
+  return true;
+};
+
+const deleteTeacherSupabase = async (login) => {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/jokko_teachers?login=eq.${encodeURIComponent(login)}`,
+    { method: 'DELETE', headers: sbHeaders() }
+  );
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Supabase teacher delete (${res.status}) ${detail}`.trim());
+  }
+  return true;
+};
+
+/** Supprime le compte demo public s'il existe (production). */
+export const removeDemoTeacherIfPresent = async () => {
+  const list = await listTeachers();
+  if (!list.some((t) => t.login === 'diop')) return false;
+  const backend = await resolveTeachersBackend();
+  if (backend === 'supabase') await deleteTeacherSupabase('diop');
+  else deleteTeacherFile('diop');
+  console.log('Compte démo diop supprimé.');
+  return true;
 };

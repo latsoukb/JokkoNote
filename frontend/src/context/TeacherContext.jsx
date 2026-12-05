@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import {
   buildCommPayload,
+  clearAuthToken,
   createClass,
   deleteClassApi,
   deleteCommunication,
@@ -67,7 +68,7 @@ export const TeacherProvider = ({ children }) => {
 
   const register = useCallback(
     async (login, password, displayName) => {
-      const t = await registerTeacher(login, password, displayName);
+      const { teacher: t } = await registerTeacher(login, password, displayName);
       persistTeacher(t);
       return t;
     },
@@ -76,7 +77,7 @@ export const TeacherProvider = ({ children }) => {
 
   const login = useCallback(
     async (loginName, password) => {
-      const t = await loginTeacher(loginName, password);
+      const { teacher: t } = await loginTeacher(loginName, password);
       persistTeacher(t);
       return t;
     },
@@ -84,6 +85,7 @@ export const TeacherProvider = ({ children }) => {
   );
 
   const logout = useCallback(() => {
+    clearAuthToken();
     persistTeacher(null);
     setClasses([]);
     setActiveClassId('');

@@ -19,7 +19,7 @@ chmod +x scripts/*.sh
 ./scripts/dev.sh
 ```
 
-Ouvrir **http://localhost:3001** — connexion démo : `diop` / `jokko2026`
+Ouvrir **http://localhost:3001** — crée ton compte prof (Inscription) puis connecte-toi.
 
 Dans **SeNote** (autre repo), lancer avec :
 
