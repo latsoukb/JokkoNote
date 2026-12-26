@@ -29,6 +29,7 @@ import {
   DialogTrigger,
 } from '../components/ui/dialog';
 import { useTeacher } from '../context/TeacherContext';
+import SeniaClass from '../components/SeniaClass';
 import { useTheme } from '../context/ThemeContext';
 import { COMM_TYPES, filesToAttachments, isSyncConfigured } from '../lib/classSync';
 import { JOKKO } from '../lib/jokkoTheme';
@@ -215,7 +216,7 @@ const TeacherPortal = () => {
               <JokkoDialog
                 icon={GraduationCap}
                 title="Créer une classe"
-                description="Les élèves rejoignent avec le code classe dans SeNote."
+                description="Messages : par le code de tablette. SeNia : par le code affiché sous la classe."
                 footer={
                   <>
                     <DialogClose asChild>
@@ -382,6 +383,10 @@ const TeacherPortal = () => {
             </div>
           )}
         </section>
+
+        {teacher?.google && activeClassId ? (
+          <SeniaClass key={activeClassId} classId={activeClassId} name={activeClass?.name || activeClassId} />
+        ) : null}
 
         <section className={`${JOKKO.card} p-4 sm:p-6 space-y-4`}>
           <h2 className="font-semibold flex items-center gap-2">

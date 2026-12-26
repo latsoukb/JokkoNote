@@ -141,6 +141,15 @@ export const loginTeacher = async (login, password) => {
   return { teacher: data.teacher, token: data.token || null };
 };
 
+export const loginWithGoogle = async (accessToken) => {
+  const base = syncBase();
+  if (!base) throw new Error('Sync non configuré');
+  const res = await fetch(`${base}/auth/google`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(authApiError(res, data, 'Connexion impossible'));
+  return data.teacher;
+};
+
 export const fetchTeacherClasses = async (teacherId) => {
   const base = syncBase();
   if (!base) return [];

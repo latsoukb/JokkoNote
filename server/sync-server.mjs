@@ -19,8 +19,9 @@ import {
   teachersStorageMode,
   verifyTeacherPassword,
 } from './teachers.mjs';
+import { REFUSALS, senoteAccount } from './senote.mjs';
 
-const SERVER_VERSION = 3;
+const SERVER_VERSION = 4;
 
 // Inscription ouverte uniquement si JOKKO_ALLOW_REGISTER=true (creation du 1er compte).
 const ALLOW_REGISTER = process.env.JOKKO_ALLOW_REGISTER === 'true';
@@ -78,10 +79,12 @@ const createSession = (teacherId) => {
   return token;
 };
 
-const verifySession = (req) => {
+const bearer = (req) => {
   const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (!token) return null;
+  return auth.startsWith('Bearer ') ? auth.slice(7) : '';
+};
+
+const verifySession = (token) => {
   const session = sessions.get(token);
   if (!session) return null;
   if (session.expiresAt < Date.now()) {
@@ -91,20 +94,24 @@ const verifySession = (req) => {
   return session.teacherId;
 };
 
-// 401 si pas de token prof valide. Renvoie le teacherId ou null (reponse deja envoyee).
-const requireTeacher = (req, res) => {
-  const teacherId = verifySession(req);
-  if (!teacherId) {
-    send(req, res, 401, { error: 'Session prof requise — reconnectez-vous.' });
-    return null;
-  }
-  return teacherId;
+// Ancien compte (identifiant et mot de passe) ou compte Google SeNote valide. 401 sans session,
+// 403 pour un compte Google qui n'est pas un enseignant valide. Renvoie le teacherId ou null (reponse envoyee).
+const requireTeacher = async (req, res) => {
+  const token = bearer(req);
+  const teacherId = token ? verifySession(token) : null;
+  if (teacherId) return teacherId;
+  const account = await senoteAccount(token);
+  if (account?.status === 'approved') return account.id;
+  if (account) send(req, res, 403, { error: REFUSALS[account.status] });
+  else send(req, res, 401, { error: 'Session prof requise — reconnectez-vous.' });
+  return null;
 };
 
 // 403 si la classe n'appartient pas au prof connecte.
 const requireClassOwner = async (req, res, classId, teacherId) => {
   const store = await readClass(classId);
-  if (store.teacherId && store.teacherId !== teacherId) {
+  // Proprietaire exact : une classe inconnue ou sans proprietaire n'est a personne.
+  if (store.teacherId !== teacherId) {
     send(req, res, 403, { error: 'Non autorisé' });
     return null;
   }
@@ -124,6 +131,8 @@ const deviceIdsMatch = (a, b) => {
   const B = bareDeviceId(b);
   if (!A || !B) return false;
   if (A === B) return true;
+  // Code de tablette : 8 caracteres au moins, sinon « A » lirait les messages de toutes les tablettes en « A… ».
+  if (A.length < 8 || B.length < 8) return false;
   if (A.startsWith(B) || B.startsWith(A)) return true;
   if (A.slice(0, 8) === B.slice(0, 8)) return true;
   return false;
@@ -244,6 +253,18 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (parts[0] === 'auth' && parts[1] === 'google' && req.method === 'POST') {
+      const account = await senoteAccount(bearer(req));
+      if (!account) {
+        send(req, res, 401, { error: 'Connexion Google refusée — recommencez.' });
+      } else if (account.status !== 'approved') {
+        send(req, res, 403, { error: REFUSALS[account.status] });
+      } else {
+        send(req, res, 200, { teacher: { id: account.id, displayName: account.displayName, google: true } });
+      }
+      return;
+    }
+
     if (parts[0] === 'auth' && parts[1] === 'login' && req.method === 'POST') {
       const { login, password } = await readBody(req);
       const teacher = await findTeacherByLogin(login);
@@ -257,7 +278,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'teachers' && parts[2] === 'classes' && req.method === 'GET') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const teacherId = decodeURIComponent(parts[1]);
       if (teacherId !== sessionTeacherId) {
@@ -282,7 +303,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts.length === 1 && req.method === 'POST') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const { classId, name } = await readBody(req);
       const teacherId = sessionTeacherId;
@@ -310,7 +331,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'GET') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const store = await requireClassOwner(req, res, classId, sessionTeacherId);
@@ -320,7 +341,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'PATCH') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const { name } = await readBody(req);
@@ -333,7 +354,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts.length === 2 && req.method === 'DELETE') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const store = await requireClassOwner(req, res, classId, sessionTeacherId);
@@ -344,7 +365,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts[2] === 'students' && parts.length === 3 && req.method === 'POST') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const store = await requireClassOwner(req, res, classId, sessionTeacherId);
@@ -372,7 +393,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (parts[0] === 'classes' && parts[2] === 'students' && parts.length === 4 && req.method === 'DELETE') {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const deviceId = decodeURIComponent(parts[3]);
@@ -390,7 +411,7 @@ const server = http.createServer(async (req, res) => {
       parts.length === 4 &&
       req.method === 'DELETE'
     ) {
-      const sessionTeacherId = requireTeacher(req, res);
+      const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
       const commId = decodeURIComponent(parts[3]);
@@ -428,7 +449,7 @@ const server = http.createServer(async (req, res) => {
     if (parts[0] === 'classes' && parts[2] === 'communications' && parts.length === 3) {
       const classId = decodeURIComponent(parts[1]);
       if (req.method === 'GET') {
-        const sessionTeacherId = requireTeacher(req, res);
+        const sessionTeacherId = await requireTeacher(req, res);
         if (!sessionTeacherId) return;
         const store = await requireClassOwner(req, res, classId, sessionTeacherId);
         if (!store) return;
@@ -436,7 +457,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (req.method === 'POST') {
-        const sessionTeacherId = requireTeacher(req, res);
+        const sessionTeacherId = await requireTeacher(req, res);
         if (!sessionTeacherId) return;
         const payload = await readBody(req);
         const store = await requireClassOwner(req, res, classId, sessionTeacherId);

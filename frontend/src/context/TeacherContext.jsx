@@ -21,7 +21,16 @@ import {
   registerTeacher,
   removeStudent,
   updateClass,
+  loginWithGoogle,
+  setAuthToken,
 } from '../lib/classSync';
+import {
+  deleteSeniaClass,
+  endGoogleSession,
+  finishGoogleLogin,
+  freshGoogleSession,
+  startGoogleLogin,
+} from '../lib/senote';
 
 const SESSION_KEY = 'jokko-teacher-session';
 
@@ -41,12 +50,43 @@ export const TeacherProvider = ({ children }) => {
   const [classData, setClassData] = useState({ students: [], communications: [], name: '' });
   const [loadingClass, setLoadingClass] = useState(false);
   const [sending, setSending] = useState(false);
+  const [googleError, setGoogleError] = useState('');
 
   const persistTeacher = useCallback((t) => {
     setTeacher(t);
     if (t) sessionStorage.setItem(SESSION_KEY, JSON.stringify(t));
     else sessionStorage.removeItem(SESSION_KEY);
   }, []);
+
+  // Retour de Google : le serveur sync ne laisse entrer qu'un enseignant validé.
+  useEffect(() => {
+    finishGoogleLogin()
+      .then(async (session) => {
+        if (!session) return;
+        const t = await loginWithGoogle(session.access_token);
+        setAuthToken(session.access_token);
+        persistTeacher(t);
+      })
+      .catch((e) => {
+        endGoogleSession();
+        setGoogleError(e.message);
+      });
+  }, [persistTeacher]);
+
+  // Le jeton Google dure une heure : renouvelé tant que le portail est ouvert.
+  useEffect(() => {
+    if (!teacher?.google) return undefined;
+    const renew = () => freshGoogleSession()
+      .then((s) => s && setAuthToken(s.access_token))
+      .catch(() => {});
+    renew();
+    const timer = setInterval(renew, 60_000);
+    document.addEventListener('visibilitychange', renew);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', renew);
+    };
+  }, [teacher?.google]);
 
   const loadClasses = useCallback(async () => {
     if (!teacher?.id || !isSyncConfigured()) {
@@ -86,6 +126,7 @@ export const TeacherProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     clearAuthToken();
+    endGoogleSession();
     persistTeacher(null);
     setClasses([]);
     setActiveClassId('');
@@ -141,6 +182,8 @@ export const TeacherProvider = ({ children }) => {
     async (classId) => {
       if (!teacher) throw new Error('Non connecté');
       await deleteClassApi(classId, teacher.id);
+      // Les élèves rattachés retrouvent le choix de leur niveau.
+      if (teacher.google) await deleteSeniaClass(classId).catch(() => {});
       await loadClasses();
     },
     [teacher, loadClasses],
@@ -205,6 +248,8 @@ export const TeacherProvider = ({ children }) => {
       loadingClass,
       register,
       login,
+      googleLogin: startGoogleLogin,
+      googleError,
       logout,
       sendToClass,
       sending,
@@ -219,6 +264,7 @@ export const TeacherProvider = ({ children }) => {
       syncConfigured: isSyncConfigured(),
     }),
     [
+      googleError,
       teacher,
       classes,
       activeClassId,

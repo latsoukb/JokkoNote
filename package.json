@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/sync-server.mjs"
+    "start": "node server/sync-server.mjs",
+    "test": "node --test server/sync-server.test.mjs"
   }
 }
