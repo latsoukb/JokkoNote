@@ -1,4 +1,4 @@
-import { codeFrom, parseMark, schoolYear, toCorrect } from './devoirs';
+import { parseMark, schoolYear, toCorrect } from './devoirs';
 import { touches } from './ink';
 import { fromServer, human } from './errors';
 
@@ -6,7 +6,6 @@ test('année scolaire, note, code de classe', () => {
   expect([schoolYear('2026-08-31T12:00:00Z'), schoolYear('2026-09-01T00:00:00Z')]).toEqual([2025, 2026]);
   expect([parseMark('15,5', 20), parseMark('', 20)]).toEqual([15.5, null]);
   expect(parseMark('21', 20)).toBeNaN();
-  expect(codeFrom(' Mathématiques 6ème A ')).toBe('MATHEMATIQUES-6EME-A');
   expect(toCorrect({ submitted: 3, graded: 1 })).toBe(2);
   expect(toCorrect({ submitted: 3, graded: 1, removed: true })).toBe(0);
 });

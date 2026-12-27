@@ -53,6 +53,11 @@ const pad = (n) => String(n).padStart(2, '0');
 export const localInput = (date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
+export const SUBJECTS = [
+  'Mathématiques', 'Français', 'Anglais', 'Sciences physiques', 'SVT', 'Histoire-Géographie', 'Philosophie',
+  'Arabe', 'Espagnol', 'Allemand', 'Portugais', 'Informatique', 'Économie', 'Éducation civique', 'EPS',
+];
+
 export const LEVELS = [
   ['ci', 'CI'], ['cp', 'CP'], ['ce1', 'CE1'], ['ce2', 'CE2'], ['cm1', 'CM1'], ['cm2', 'CM2'],
   ['6e', '6e'], ['5e', '5e'], ['4e', '4e'], ['3e', '3e'], ['2nde', '2nde'], ['1re', '1re'], ['tle', 'Terminale'],
@@ -61,7 +66,3 @@ export const LEVELS = [
 export const SERIES = ['L', 'S1', 'S2', 'S3'];
 export const LYCEE = ['2nde', '1re', 'tle'];
 export const levelLabel = (level, series) => [LEVELS.find(([id]) => id === level)?.[1], series].filter(Boolean).join(' ') || 'Niveau libre';
-
-/** « Mathématiques 6ème A » → « MATHEMATIQUES-6EME-A » (code court d'une classe). */
-export const codeFrom = (name) =>
-  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');

@@ -4,17 +4,19 @@
  */
 import * as db from './senote';
 import * as sync from './classSync';
-import { UserError } from './errors';
 
 const fromDb = (c) => ({
-  id: c.sync_id, uuid: c.id, name: c.name, level: c.level, series: c.series, joinCode: c.join_code, members: c.members,
+  id: c.sync_id, uuid: c.id, name: c.name, level: c.level, series: c.series, members: c.members,
+  // Classe récente : un seul code, montré avec ses tirets. Ancienne : son code élève d'origine.
+  joinCode: c.join_code === c.sync_id.replace(/-/g, '') ? c.sync_id : c.join_code,
 });
 
 /** { classes, archived, messaging } — `messaging` : false si le serveur de messages ne répond pas. */
 export const loadClasses = async (teacherId) => {
-  const [mine, gone, messages] = await Promise.all([
+  const [mine, gone, details, messages] = await Promise.all([
     db.teacherClasses(),
     db.archivedClasses(),
+    db.classDetails().catch(() => []),
     sync.fetchSyncClasses(teacherId).catch(() => null),
   ]);
   let classes = mine.map(fromDb);
@@ -28,21 +30,14 @@ export const loadClasses = async (teacherId) => {
       classes = (await db.teacherClasses()).map(fromDb);
     }
   }
+  const about = new Map(details.map((d) => [d.sync_id, d]));
+  classes = classes.map((c) => ({ ...c, school: about.get(c.id)?.school }));
   classes.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   return { classes, archived, messaging: Boolean(messages) };
 };
 
-export const createClass = async ({ code, name, level, series }, existing) => {
-  if (!code) throw new UserError('Donne un code à la classe (lettres et chiffres).', 'code');
-  if (existing.some((c) => c.id === code)) throw new UserError('Tu as déjà une classe avec ce code (regarde aussi les classes archivées).', 'code');
-  try {
-    await sync.createSyncClass(code, name);
-  } catch (e) {
-    // Messagerie en panne : la classe est quand même créée. Code pris par un collègue : on le dit.
-    if (e.status === 409) throw e;
-  }
-  return db.saveClass({ syncId: code, name, level, series });
-};
+/** La base crée la classe et son code en une fois (messagerie comprise). */
+export const createClass = (data) => sync.newClass(data);
 
 export const editClass = async (klass, { name, level, series }) => {
   await db.saveClass({ syncId: klass.id, name, level, series });

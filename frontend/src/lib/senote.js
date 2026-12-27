@@ -109,6 +109,7 @@ export const askTeacher = (role) =>
 /* Classes */
 export const teacherClasses = () => rpc('teacher_classes');
 export const archivedClasses = () => rpc('teacher_archived_classes');
+export const classDetails = () => rpc('teacher_class_details');
 export const saveClass = ({ syncId, name, level, series }) =>
   rpc('teacher_save_class', { p_sync_id: syncId, p_name: name, p_level: level || null, p_series: series || null });
 export const removeMember = (classUuid, userId) => rpc('teacher_remove_member', { p_class: classUuid, p_user: userId });

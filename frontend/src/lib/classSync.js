@@ -36,6 +36,8 @@ const REFUSALS = {
   not_found: [404, 'Ce message n’existe plus.'],
   exists: [409, 'Ce code de classe est déjà pris : choisis-en un autre.'],
   archived: [409, 'Classe archivée : restaure-la d’abord.'],
+  rate_limited: [429, 'Beaucoup de classes créées aujourd’hui : réessaie demain.'],
+  no_code: [409, 'Le code n’a pas pu être tiré. Réessaie.'],
   too_big: [413, 'Les fichiers sont trop lourds.'],
 };
 
@@ -82,6 +84,9 @@ export const loginTeacher = async (login, password) => {
 /** { classes, archived } */
 export const fetchSyncClasses = () => rpc('jokko_classes_list');
 export const createSyncClass = (classId, name) => rpc('jokko_class_create', { p_class: classId, p_name: name });
+/** École, matière, classe : le serveur donne le code, unique pour toutes les écoles. */
+export const newClass = ({ school, subject, group, level, series }) =>
+  rpc('jokko_class_new', { p_school: school, p_subject: subject, p_class: group, p_level: level || null, p_series: series || null });
 export const renameSyncClass = (classId, name) => rpc('jokko_class_rename', { p_class: classId, p_name: name });
 export const archiveSyncClass = (classId, archive) => rpc('jokko_class_archive', { p_class: classId, p_archive: archive });
 export const fetchClassDetails = (classId) => rpc('jokko_class', { p_class: classId });

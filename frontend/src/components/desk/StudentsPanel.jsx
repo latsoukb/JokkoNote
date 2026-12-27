@@ -23,7 +23,7 @@ const StudentsPanel = ({ klass }) => {
     <>
       <div className="mb-6 rounded-2xl bg-surface p-4 text-center">
         <p className="text-[13px] font-semibold uppercase tracking-wide text-label-2">Code à donner aux élèves</p>
-        <p className="my-2 select-all break-all font-mono text-[34px] font-bold tracking-[0.2em]">{klass.joinCode}</p>
+        <p className="my-2 select-all break-all font-mono text-[24px] font-bold tracking-[0.1em] sm:text-[34px]">{klass.joinCode}</p>
         <Button onClick={copy}>Copier</Button>
         <p className="mt-2 text-[13px] text-label-2">Dans SeNote : Réglages, Mon rôle, Ma classe.</p>
       </div>

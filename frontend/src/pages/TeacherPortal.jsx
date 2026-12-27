@@ -110,7 +110,7 @@ const TeacherPortal = () => {
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
                   <h1 className="break-words text-[28px] font-bold leading-tight tracking-tight">{klass.name}</h1>
-                  <p className="text-[14px] text-label-2">{klass.id}{teacher.google ? ` · ${levelLabel(klass.level, klass.series)}` : ''}</p>
+                  <p className="text-[14px] text-label-2">{klass.id}{teacher.google ? ` · ${levelLabel(klass.level, klass.series)}` : ''}{klass.school ? ` · ${klass.school}` : ''}</p>
                 </div>
                 <div className="flex gap-2">
                   <Button onClick={() => setSheet('edit')}>Modifier</Button>
