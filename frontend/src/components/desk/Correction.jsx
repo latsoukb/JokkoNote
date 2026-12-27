@@ -128,8 +128,8 @@ const Correction = ({ devoir, studentId, onClose }) => {
       const d = loadDraft(devoir.id, found);
       setCopy(found);
       setDraft(d);
-      setMark(found.mark === null ? '' : String(found.mark).replace('.', ','));
-      setComment(found.comment);
+      setMark(d.mark ?? (found.mark === null ? '' : String(found.mark).replace('.', ',')));
+      setComment(d.comment ?? found.comment);
       setPages(await loadPages(d.base));
     } catch (e) {
       setError(human(e));
@@ -140,15 +140,25 @@ const Correction = ({ devoir, studentId, onClose }) => {
   }, [load]);
 
   const warned = useRef(false);
-  const change = (pageNumber, next) => {
+  const update = (patch) => {
     setDraft((d) => {
-      const updated = { ...d, pages: { ...d.pages, [pageNumber]: next }, dirty: true };
+      const updated = { ...d, ...patch(d) };
       if (!saveDraft(devoir.id, studentId, updated) && !warned.current) {
         warned.current = true;
         setFull(true);
       }
       return updated;
     });
+  };
+  const change = (pageNumber, next) => update((d) => ({ pages: { ...d.pages, [pageNumber]: next }, dirty: true }));
+  // La note et l'appréciation tapées restent sur l'appareil jusqu'à « Enregistrer », comme les traits.
+  const typeMark = (value) => {
+    setMark(value);
+    update(() => ({ mark: value }));
+  };
+  const typeComment = (value) => {
+    setComment(value);
+    update(() => ({ comment: value }));
   };
   // `pages` du brouillon est indexé comme les pages du PDF : 0, 1, 2…
   const stroke = (i) => (s) => {
@@ -232,12 +242,12 @@ const Correction = ({ devoir, studentId, onClose }) => {
           <aside className="max-h-[45dvh] shrink-0 overflow-y-auto border-t border-line/70 bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-h-none lg:w-[22rem] lg:border-l lg:border-t-0">
             <div className="flex gap-3">
               <Field label={`Note sur ${devoir.max_mark}`} className="w-28">
-                <input className="field text-center text-[20px] font-bold tabular-nums" inputMode="decimal" value={mark} onChange={(e) => setMark(e.target.value)} />
+                <input className="field text-center text-[20px] font-bold tabular-nums" inputMode="decimal" value={mark} onChange={(e) => typeMark(e.target.value)} />
               </Field>
               {devoir.file_path ? <Button className="mt-6 flex-1" onClick={openSujet}>Voir le sujet</Button> : null}
             </div>
             <Field label="Appréciation">
-              <textarea className="field py-2.5" rows={3} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
+              <textarea className="field py-2.5" rows={3} maxLength={2000} value={comment} onChange={(e) => typeComment(e.target.value)} />
             </Field>
             <div className="flex gap-2">
               <Button className="flex-1" onClick={() => save(false)} disabled={Boolean(busy) || !pages}>{busy === 'save' ? 'Enregistrement…' : 'Enregistrer'}</Button>
@@ -245,7 +255,7 @@ const Correction = ({ devoir, studentId, onClose }) => {
                 {busy === 'return' ? 'Envoi…' : copy.returned_at ? 'Mettre à jour' : 'Renvoyer'}
               </Button>
             </div>
-            <SeniaHelp devoir={devoir} copy={copy} onMark={setMark} onComment={setComment} />
+            <SeniaHelp devoir={devoir} copy={copy} onMark={typeMark} onComment={typeComment} />
           </aside>
         ) : null}
       </div>

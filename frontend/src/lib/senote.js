@@ -20,7 +20,7 @@ const request = async (path, body, token) => {
     body: JSON.stringify(body || {}),
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw fromServer(data?.message || data?.error_description || data?.msg, res.status);
+  if (!res.ok) throw Object.assign(fromServer(data?.message || data?.error_description || data?.msg, res.status), { status: res.status });
   return data;
 };
 
@@ -75,16 +75,29 @@ export const finishGoogleLogin = () => {
   return pending;
 };
 
+/** Session refusée par Google ou par le serveur : l'écran de connexion revient, avec ce message. */
+export const SESSION_LOST = 'jokko-session-lost';
+const lost = () => {
+  sessionStorage.removeItem(SESSION);
+  const error = new UserError('Ta session a expiré : reconnecte-toi. Tes corrections en cours sont gardées sur cet appareil.', 'session');
+  window.dispatchEvent(new CustomEvent(SESSION_LOST, { detail: error.message }));
+  return error;
+};
+
 let renewing = null;
-/** Jeton à jour (renouvelé cinq minutes avant la fin). */
-export const freshGoogleSession = async () => {
-  const session = googleSession();
-  if (!session || session.expires_at - Date.now() > 5 * 60_000) return session;
+const renew = (session) => {
   // Un seul renouvellement à la fois : le jeton de renouvellement ne sert qu'une fois.
   renewing = renewing || request('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token })
     .then(keep)
+    // Un refus net seulement : une coupure, une panne ou trop de demandes ne déconnectent personne.
+    .catch((e) => { throw [400, 401, 403].includes(e.status) ? lost() : e; })
     .finally(() => { renewing = null; });
   return renewing;
+};
+/** Jeton à jour (renouvelé cinq minutes avant la fin). */
+export const freshGoogleSession = async () => {
+  const session = googleSession();
+  return !session || session.expires_at - Date.now() > 5 * 60_000 ? session : renew(session);
 };
 
 export const endGoogleSession = () => {
@@ -96,10 +109,21 @@ export const endGoogleSession = () => {
 
 const token = async () => {
   const session = await freshGoogleSession();
-  if (!session) throw new UserError('Ta session a expiré : reconnecte-toi.', 'session');
+  if (!session) throw lost();
   return session.access_token;
 };
-const rpc = async (name, args) => request(`/rest/v1/rpc/${name}`, args, await token());
+const rpc = async (name, args) => {
+  const path = `/rest/v1/rpc/${name}`;
+  const used = await token();
+  try {
+    return await request(path, args, used);
+  } catch (e) {
+    // Jeton refusé avant l'heure prévue : renouvelé une fois. S'il est refusé aussi, la session est finie.
+    if (e.status !== 401 || !googleSession()) throw e;
+    const now = googleSession();
+    return request(path, args, (now.access_token === used ? await renew(now) : now).access_token);
+  }
+};
 
 /* Compte */
 export const myAccount = () => rpc('my_account');

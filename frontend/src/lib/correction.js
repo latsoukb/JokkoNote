@@ -30,7 +30,11 @@ export const flatten = (pages, strokes) => canvasesToPdf(pages.map(({ canvas, si
 export const sendCorrection = async (devoirId, copy, draft, { mark, comment }, pages = null) => {
   const corrected = draft.dirty ? flatten(pages || await loadPages(draft.base), draft.pages) : null;
   const path = await db.gradeCopy(devoirId, copy.student_id, { version: copy.file_path, mark, comment, corrected });
+  // Enregistrées : la base fait foi. Une saisie différente, pas encore enregistrée, reste dans le brouillon.
   const next = { ...draft, sent: path || draft.sent, dirty: false };
+  const typed = String(next.mark ?? '').trim().replace(',', '.');
+  if (next.mark !== undefined && (typed ? Number(typed) : null) === mark) delete next.mark;
+  if (next.comment === comment) delete next.comment;
   saveDraft(devoirId, copy.student_id, next);
   return next;
 };

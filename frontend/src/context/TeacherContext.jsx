@@ -41,6 +41,7 @@ export const TeacherProvider = ({ children }) => {
     try {
       const session = await db.freshGoogleSession();
       if (!session) {
+        enter(null);
         setGate({ status: 'out' });
         return;
       }
@@ -59,9 +60,27 @@ export const TeacherProvider = ({ children }) => {
       const status = me.teacher === 'pending' ? 'pending' : me.teacher === 'rejected' ? 'rejected' : 'ask';
       setGate({ status, email: session.email, name: session.name, photo: session.photo });
     } catch (e) {
-      setGate({ status: 'error', message: human(e) });
+      if (e?.code !== 'session') setGate({ status: 'error', message: human(e) }); // sinon : écran de connexion, ci-dessous
     }
   }, [enter]);
+
+  const leave = useCallback((message) => {
+    sync.setAuthToken('');
+    enter(null);
+    setGate({ status: 'out', message });
+    setClasses([]);
+    setArchived([]);
+    setDevoirs(null);
+    setAdmin(null);
+    setLoadingClasses(true);
+  }, [enter]);
+
+  // Session terminée ailleurs : retour à la connexion, au lieu d'un bureau où rien ne répond.
+  useEffect(() => {
+    const onLost = (e) => leave(e.detail);
+    window.addEventListener(db.SESSION_LOST, onLost);
+    return () => window.removeEventListener(db.SESSION_LOST, onLost);
+  }, [leave]);
 
   useEffect(() => {
     if (teacher && !teacher.google) return;
@@ -162,18 +181,11 @@ export const TeacherProvider = ({ children }) => {
   }, [teacher?.google]);
 
   const logout = useCallback(async () => {
-    sync.setAuthToken('');
     // Retiré avant de fermer la session : un appareil déconnecté ne reçoit plus les noms des élèves.
     await disablePush().catch(() => {});
     db.endGoogleSession();
-    enter(null);
-    setGate({ status: 'out' });
-    setClasses([]);
-    setArchived([]);
-    setDevoirs(null);
-    setAdmin(null);
-    setLoadingClasses(true);
-  }, [enter]);
+    leave();
+  }, [leave]);
 
   const value = useMemo(
     () => ({
