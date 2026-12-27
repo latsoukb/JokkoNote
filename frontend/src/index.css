@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Les mêmes fonds, textes et filets que SeNote ; l'orange de JokkoNote pour les actions. */
+/* Les mêmes fonds, textes et filets que SeNote ; l'orange de JokooNote pour les actions. */
 @layer base {
   :root {
     --canvas: 240 5% 96%;

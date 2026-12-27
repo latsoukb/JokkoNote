@@ -1,6 +1,6 @@
 /**
  * Notifications du bureau (Web Push) : demandes d'adhésion et copies remises. Permission demandée sur un
- * geste seulement. Les noms de stockage sont propres à JokkoNote : SeNote partage le même domaine.
+ * geste seulement. Les noms de stockage sont propres à JokooNote : SeNote partage le même domaine.
  */
 import { removePush, savePush } from './senote';
 

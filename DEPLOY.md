@@ -1,4 +1,4 @@
-# Déployer JokkoNote
+# Déployer JokooNote
 
 `git push` sur `main` publie le web (GitHub Pages). La base et les fonctions se déploient depuis le dépôt SeNote
 (`supabase/README.md`) ; Authentication → URL Configuration doit contenir `https://latsoukb.github.io/JokkoNote/`.

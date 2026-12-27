@@ -22,7 +22,7 @@ self.addEventListener('push', (event) => {
       data = {};
     }
     (await openWindows()).forEach((w) => w.postMessage({ type: 'jokko-refresh' }));
-    await self.registration.showNotification(data.title || 'JokkoNote', {
+    await self.registration.showNotification(data.title || 'JokooNote', {
       body: data.body || '',
       tag: data.tag,
       renotify: Boolean(data.tag),

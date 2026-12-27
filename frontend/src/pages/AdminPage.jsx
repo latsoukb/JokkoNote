@@ -95,7 +95,7 @@ const AdminPage = () => {
       {revoking ? (
         <Confirm
           title={`Retirer l’accès de ${revoking.name} ?`}
-          description="JokkoNote lui sera fermé. Ses classes, les devoirs et les copies sont conservés."
+          description="JokooNote lui sera fermé. Ses classes, les devoirs et les copies sont conservés."
           label="Retirer"
           destructive
           onConfirm={() => act(() => db.revokeTeacher(revoking.user_id), 'Accès retiré')}
