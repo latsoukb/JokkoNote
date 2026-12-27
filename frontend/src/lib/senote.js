@@ -184,12 +184,14 @@ export const downloadFile = async (path) => {
   return res.blob();
 };
 
-export const createDevoir = async ({ classId, title, instructions, due, file, fileName, max }) => {
+export const createDevoir = async ({ classId, title, instructions, due, file, fileName, max, students = null }) => {
   const userId = googleSession()?.user_id;
   const path = file ? await upload(`sujets/${userId}/${crypto.randomUUID()}.pdf`, file) : null;
   return rpc('devoir_create', {
     p_class: classId, p_title: title, p_instructions: instructions, p_due: due,
     p_path: path, p_file_name: fileName || null, p_max: max,
+    // Seulement si on a choisi : une base plus ancienne refuse alors, au lieu de donner le devoir à toute la classe.
+    ...(students ? { p_students: students } : {}),
   });
 };
 

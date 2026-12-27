@@ -8,6 +8,9 @@ const CODES = {
   due_in_past: 'La date limite doit être dans le futur.',
   copy_changed: 'L’élève a remis une nouvelle copie. Reviens à la liste, puis rouvre-la avant de la noter.',
   copy_not_found: 'Cette copie n’existe plus.',
+  bad_students: 'Un élève choisi n’est plus dans la classe : recommence le choix.',
+  // Application plus récente que la base.
+  'Could not find the function': 'Cette nouveauté n’est pas encore activée sur le serveur. Rien n’a été envoyé.',
   request_not_found: 'Cette demande a déjà été traitée.',
   bad_mark: 'La note dépasse le barème.',
   not_allowed: 'Tu n’as pas accès à ce devoir.',

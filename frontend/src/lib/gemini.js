@@ -52,11 +52,17 @@ export const testKey = (key) =>
   ask(key.trim(), { contents: [{ role: 'user', parts: [{ text: 'Réponds seulement : OK' }] }], generationConfig: { maxOutputTokens: 16 } });
 
 /** Réponse en texte (JSON attendu) à une consigne, un message et des images (data URL JPEG). */
-export const askGemini = async ({ system, text, images }) => {
+export const askGemini = async ({ system, text, images, subjectImages = [] }) => {
+  const picture = (url) => ({ inlineData: { mimeType: 'image/jpeg', data: url.split(',')[1] } });
   const data = await ask(loadKey(), {
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text }, ...images.map((url) => ({ inlineData: { mimeType: 'image/jpeg', data: url.split(',')[1] } }))] }],
-    generationConfig: { maxOutputTokens: 4000, temperature: 0.1, responseMimeType: 'application/json' },
+    contents: [{ role: 'user', parts: [
+      { text },
+      ...(subjectImages.length ? [{ text: 'Images du SUJET (ce n’est pas la copie) :' }, ...subjectImages.map(picture)] : []),
+      { text: 'Images de la COPIE de l’élève, dans l’ordre :' },
+      ...images.map(picture),
+    ] }],
+    generationConfig: { maxOutputTokens: 8000, temperature: 0, responseMimeType: 'application/json' },
   });
   return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 };

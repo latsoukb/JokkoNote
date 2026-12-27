@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Confirm, Field, Group, Note, Row, Sheet, State, TONES } from './kit';
+import Students, { nameList } from './Students';
 import { useTeacher } from '../../context/TeacherContext';
 import * as db from '../../lib/senote';
 import { copyState, devoirState, formatDate, formatMark, localInput, schoolYear, schoolYearLabel, toCorrect } from '../../lib/devoirs';
@@ -20,7 +21,7 @@ const inAWeek = () => {
 export const DevoirRow = ({ devoir: d, now, klass, onClick }) => {
   const state = devoirState(d, now);
   const facts = [
-    klass?.name, state.label, formatDate(d.due_at), `${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}`,
+    klass?.name, d.targets ? `pour ${nameList(d.targets)}` : null, state.label, formatDate(d.due_at), `${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}`,
     d.late ? `${d.late} en retard` : null, toCorrect(d) ? `${toCorrect(d)} à corriger` : null,
   ];
   return (
@@ -34,7 +35,9 @@ export const DevoirRow = ({ devoir: d, now, klass, onClick }) => {
 export const NewDevoir = ({ classes, onClose, onCreated }) => {
   const [classId, setClassId] = useState(classes.length === 1 ? classes[0].uuid : '');
   const [form, setForm] = useState({ title: '', instructions: '', due: inAWeek(), max: '20' });
+  const [students, setStudents] = useState(null); // null : toute la classe
   const [file, setFile] = useState(null);
+  const members = classes.find((c) => c.uuid === classId)?.members || [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const change = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.value }));
@@ -44,6 +47,7 @@ export const NewDevoir = ({ classes, onClose, onCreated }) => {
     const due = new Date(form.due);
     const max = Number(form.max.replace(',', '.'));
     if (!classId) return setError('Choisis la classe.');
+    if (students && !students.length) return setError('Coche au moins un élève.');
     if (!form.title.trim()) return setError('Donne un titre.');
     if (!(due.getTime() > Date.now())) return setError('La date limite doit être dans le futur.');
     if (!(max >= 1 && max <= 1000)) return setError('Choisis un barème entre 1 et 1000.');
@@ -51,10 +55,10 @@ export const NewDevoir = ({ classes, onClose, onCreated }) => {
     setError('');
     try {
       const id = await db.createDevoir({
-        classId, title: form.title, instructions: form.instructions, due: due.toISOString(), max,
+        classId, title: form.title, instructions: form.instructions, due: due.toISOString(), max, students,
         file: file ? await toPdfFile(file) : null, fileName: file?.name,
       });
-      toast.success('Devoir envoyé à la classe');
+      toast.success(!students ? 'Devoir envoyé à la classe' : students.length > 1 ? `Devoir envoyé à ${students.length} élèves` : 'Devoir envoyé à un élève');
       await onCreated(id);
     } catch (err) {
       setError(human(err));
@@ -68,12 +72,13 @@ export const NewDevoir = ({ classes, onClose, onCreated }) => {
       <form onSubmit={submit}>
         {classes.length > 1 ? (
           <Field label="Classe">
-            <select className="field" value={classId} onChange={(e) => setClassId(e.target.value)} autoFocus>
+            <select className="field" value={classId} onChange={(e) => { setClassId(e.target.value); setStudents(null); }} autoFocus>
               <option value="">Choisir…</option>
               {classes.map((c) => <option key={c.uuid} value={c.uuid}>{c.name}</option>)}
             </select>
           </Field>
         ) : null}
+        {classId ? <Students members={members} value={students} onChange={setStudents} /> : null}
         <Field label="Titre"><input className="field" value={form.title} onChange={change('title')} maxLength={120} autoFocus={classes.length === 1} /></Field>
         <Field label="Consignes"><textarea className="field py-2.5" rows={4} value={form.instructions} onChange={change('instructions')} maxLength={4000} /></Field>
         <Field label="Sujet (PDF ou image, facultatif)">
@@ -84,13 +89,14 @@ export const NewDevoir = ({ classes, onClose, onCreated }) => {
           <Field label="Noté sur" className="w-24"><input className="field" inputMode="decimal" value={form.max} onChange={change('max')} /></Field>
         </div>
         {error ? <p role="alert" className="mb-3 text-[14px] text-accent-text">{error}</p> : null}
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer à la classe'}</Button>
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Envoi…' : students ? 'Envoyer aux élèves choisis' : 'Envoyer à la classe'}</Button>
       </form>
     </Sheet>
   );
 };
 
 export const DevoirDetail = ({ devoir, now, className, onBack, onCorrect, onChanged }) => {
+  const { pulse } = useTeacher();
   const [copies, setCopies] = useState(null);
   const [error, setError] = useState('');
   const [due, setDue] = useState(() => localInput(new Date(devoir.due_at)));
@@ -108,7 +114,7 @@ export const DevoirDetail = ({ devoir, now, className, onBack, onCorrect, onChan
   // Une remise de plus (liste rafraîchie) : les copies sont relues.
   useEffect(() => {
     load();
-  }, [load, devoir.submitted]);
+  }, [load, devoir.submitted, pulse]);
 
   const run = (label, action) => async () => {
     setBusy(label);
@@ -150,7 +156,7 @@ export const DevoirDetail = ({ devoir, now, className, onBack, onCorrect, onChan
       <Button variant="plain" className="-ml-3 mb-1" onClick={onBack}><ChevronLeft size={18} aria-hidden="true" /> Retour</Button>
       <div data-tone={devoirState(devoir, now).tone} className={`mb-4 rounded-2xl p-4 ${TONES[devoirState(devoir, now).tone]}`}>
         <h1 className="break-words type-title">{devoir.title}</h1>
-        {className ? <p className="type-callout">{className}</p> : null}
+        {className ? <p className="type-callout">{className}{devoir.targets ? ` · pour ${nameList(devoir.targets) || 'un élève parti'}` : ''}</p> : null}
         <p className="mt-1 font-semibold tabular-nums">{devoirState(devoir, now).label}</p>
         <p className="text-[14px]">À rendre le {formatDate(devoir.due_at)} · noté sur {devoir.max_mark}</p>
         {devoir.instructions ? <p className="mt-2 whitespace-pre-wrap">{devoir.instructions}</p> : null}
@@ -166,7 +172,7 @@ export const DevoirDetail = ({ devoir, now, className, onBack, onCorrect, onChan
       ) : null}
       {error ? <Note action={<Button onClick={load}>Réessayer</Button>}>{error}</Note> : null}
 
-      <Group title={copies ? `Copies · ${copies.filter((c) => c.file_path).length} sur ${copies.length}` : 'Copies'} empty={copies ? 'Aucun élève dans cette classe.' : 'Chargement…'}>
+      <Group title={copies ? `Copies · ${copies.filter((c) => c.file_path).length} sur ${copies.length}` : 'Copies'} empty={copies ? (devoir.targets ? 'L’élève choisi n’est plus dans la classe.' : 'Aucun élève dans cette classe.') : 'Chargement…'}>
         {(copies || []).map((c) => (
           <Row
             key={c.student_id}

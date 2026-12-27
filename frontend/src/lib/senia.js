@@ -1,48 +1,22 @@
 /** SeNia pré-corrige : elle propose, l'enseignant décide (SeNote : fonction `correction-assist`). */
-import { downloadFile, freshGoogleSession } from './senote';
+import { freshGoogleSession } from './senote';
 import { askGemini, geminiFirst, loadKey } from './gemini';
 import { buildText, parseSuggestion, SYSTEM } from './correctionPrompt';
-import { openPdf, renderPage } from './pdfDoc';
+import { copySheets, subjectSheets } from './sheets';
 import { safeFetch, UserError } from './errors';
 
 const URL_AI = 'https://yftgvqbqrflqcikmotcm.supabase.co/functions/v1/correction-assist';
 const ANON_KEY = 'sb_publishable_dxf6-BIHZCtdYbtbBOeQsA_Rx3hNzqu';
-export const MAX_PAGES = 4;
 /** Même message que SeNia dans SeNote. */
 const REST = 'SeNia se repose, reviens demain ou connecte Gemini';
 
-const images = async (path) => {
-  const doc = await openPdf(await downloadFile(path));
-  const out = [];
-  for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES); n += 1) {
-    const { canvas } = await renderPage(doc, n, 1000);
-    out.push(canvas.toDataURL('image/jpeg', 0.7));
-  }
-  const total = doc.numPages;
-  await doc.destroy();
-  return { out, total };
-};
-
-/** Le texte du sujet ; vide si c'est une photo ou un scan. */
-const subjectText = async (path) => {
-  if (!path) return '';
-  const doc = await openPdf(await downloadFile(path));
-  let text = '';
-  for (let n = 1; n <= doc.numPages && text.length < 8000; n += 1) {
-    const content = await (await doc.getPage(n)).getTextContent();
-    text += `${content.items.map((i) => i.str).join(' ')}\n`;
-  }
-  await doc.destroy();
-  return text.trim().slice(0, 8000);
-};
-
 /** SeNia gratuite : fournisseurs en chaîne et quota du jour, côté serveur. */
-const askServer = async (devoir, copy, { out, subject, bareme }) => {
+const askServer = async (devoir, copy, { images, subject, subjectImages, bareme, missing }) => {
   const session = await freshGoogleSession();
   const res = await safeFetch(URL_AI, {
     method: 'POST',
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${session?.access_token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ devoir: devoir.id, student: copy.student_id, images: out, subject, bareme }),
+    body: JSON.stringify({ devoir: devoir.id, student: copy.student_id, images, subject, subjectImages, bareme, missing }),
   }, 150_000);
   const data = await res.json().catch(() => null);
   if (res.status === 401) throw new UserError('Ta session a expiré : reconnecte-toi.', 'session');
@@ -55,25 +29,62 @@ const askServer = async (devoir, copy, { out, subject, bareme }) => {
   return { suggestion: data.suggestion, left: data.limit ? Math.max(0, data.limit - data.used) : null };
 };
 
-const askOwn = async (devoir, { out, subject, bareme }) => {
-  const text = buildText({ title: devoir.title, instructions: devoir.instructions, max: devoir.max_mark, subject, bareme });
-  const suggestion = parseSuggestion(await askGemini({ system: SYSTEM, text, images: out }), devoir.max_mark);
+const askOwn = async (devoir, { images, subject, subjectImages, bareme, missing }) => {
+  const text = buildText({ title: devoir.title, instructions: devoir.instructions, max: devoir.max_mark, subject, subjectImages, bareme });
+  const suggestion = parseSuggestion(await askGemini({ system: SYSTEM, text, images, subjectImages }), devoir.max_mark, {
+    source: [devoir.title, devoir.instructions, subject, bareme].join('\n'),
+    images: subjectImages.length > 0,
+    missing,
+  });
   if (!suggestion) throw new UserError('Gemini n’a pas rendu de correction lisible. Réessaie.', 'gemini');
   return { suggestion, viaGemini: true };
 };
 
 /**
- * { suggestion, viaGemini?, left?, pagesRead, pagesTotal, subjectRead } — la copie ORIGINALE, jamais le nom du compte.
+ * Serveur pas encore mis à jour : il ignore l'image du sujet et rend la note annoncée par l'IA. On ne garde alors
+ * la note que si elle tient debout ; sinon elle est retirée et on dit pourquoi.
+ */
+export const checkOld = (s, max, { textRead, missing }) => {
+  if (s.version >= 2) return s;
+  const points = s.points || [];
+  const sum = (k) => points.reduce((n, p) => n + p[k], 0);
+  const reasons = [];
+  if (!textRead) reasons.push('Le sujet est une image que SeNia n’a pas pu lire.');
+  if (missing) reasons.push(missing);
+  if (s.unreadable) reasons.push('Une partie de la copie n’a pas été lue.');
+  if (!points.length) reasons.push('Aucun détail des points.');
+  else if (Math.abs(sum('of') - max) > 0.01 || points.some((p) => p.got > p.of)) reasons.push('Les points des questions ne correspondent pas au barème.');
+  else if (s.mark !== null && Math.abs(sum('got') - s.mark) > 0.01) reasons.push('La note ne correspond pas aux points.');
+  // Sujet jamais lu : ses « erreurs » seraient inventées.
+  return textRead
+    ? { ...s, questions: [], reasons, mark: reasons.length ? null : s.mark }
+    : { ...s, questions: [], errors: [], points: [], comment: '', reasons, mark: null };
+};
+
+/**
+ * { suggestion, viaGemini?, left?, pagesRead, pagesTotal } — la copie ORIGINALE, jamais le nom du compte.
+ * Le sujet est toujours lu avec la copie : s'il ne s'ouvre pas, SeNia ne corrige pas à l'aveugle.
  * Mêmes règles que SeNia dans SeNote : le service gratuit d'abord ; la clé Gemini en secours, ou toujours si
  * « Passer à Gemini » est allumé.
  */
 export const askSenia = async (devoir, copy, bareme) => {
-  const [{ out, total }, subject] = await Promise.all([images(copy.file_path), subjectText(devoir.file_path).catch(() => '')]);
-  const input = { out, subject, bareme };
-  const read = { pagesRead: out.length, pagesTotal: total, subjectRead: !devoir.file_path || Boolean(subject) };
+  const [work, sujet] = await Promise.all([
+    copySheets(copy.file_path),
+    subjectSheets(devoir.file_path).catch(() => {
+      throw new UserError('Le sujet du devoir ne s’ouvre pas : SeNia ne corrige pas sans l’avoir lu. Réessaie.', 'subject');
+    }),
+  ]);
+  const missing = [
+    work.read < work.total && `Seules ${work.read} pages de la copie sur ${work.total} ont été lues.`,
+    sujet.read < sujet.total && `Seules ${sujet.read} pages du sujet sur ${sujet.total} ont été lues.`,
+  ].filter(Boolean).join(' ');
+  const input = { images: work.images, subject: sujet.text, subjectImages: sujet.images, bareme, missing };
+  const read = { pagesRead: work.read, pagesTotal: work.total };
   if (geminiFirst()) return { ...(await askOwn(devoir, input)), ...read };
   try {
-    return { ...(await askServer(devoir, copy, input)), ...read };
+    const reply = await askServer(devoir, copy, input);
+    const textRead = !devoir.file_path || sujet.text.length > 40;
+    return { ...reply, suggestion: checkOld(reply.suggestion, devoir.max_mark, { textRead, missing }), ...read };
   } catch (e) {
     if (!loadKey() || !['quota', 'rest'].includes(e.code)) throw e;
     // Clé refusée ou épuisée : le message de SeNia reste, sans détail technique.

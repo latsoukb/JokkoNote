@@ -3,6 +3,7 @@ import * as db from '../lib/senote';
 import * as sync from '../lib/classSync';
 import { disablePush, syncPush } from '../lib/push';
 import * as classesApi from '../lib/classes';
+import { watchClass } from '../lib/live';
 import { human } from '../lib/errors';
 
 const SESSION_KEY = 'jokko-teacher-session';
@@ -29,6 +30,7 @@ export const TeacherProvider = ({ children }) => {
   const [loadingClasses, setLoadingClasses] = useState(true);
   const [devoirs, setDevoirs] = useState(null);
   const [devoirsError, setDevoirsError] = useState('');
+  const [pulse, setPulse] = useState(0); // change à chaque relecture : copies et messages ouverts se relisent aussi
 
   const enter = useCallback((t) => {
     setTeacher(t);
@@ -156,6 +158,7 @@ export const TeacherProvider = ({ children }) => {
     // Demandes d'adhésion et remises : relues chaque minute, et dès qu'une notification arrive.
     const again = () => {
       if (document.visibilityState !== 'visible') return;
+      setPulse((n) => n + 1);
       refreshDevoirs();
       if (teacher.google) {
         refreshClasses();
@@ -165,10 +168,13 @@ export const TeacherProvider = ({ children }) => {
     const onPush = ({ data }) => data?.type === 'jokko-refresh' && again();
     navigator.serviceWorker?.addEventListener('message', onPush);
     const timer = setInterval(again, 60_000);
+    // Un onglet caché relit à son retour (« visibilitychange »).
+    const unwatch = teacher.google ? watchClass(again) : () => {};
     document.addEventListener('visibilitychange', again);
     window.addEventListener('online', again);
     return () => {
       clearInterval(timer);
+      unwatch();
       navigator.serviceWorker?.removeEventListener('message', onPush);
       document.removeEventListener('visibilitychange', again);
       window.removeEventListener('online', again);
@@ -202,9 +208,9 @@ export const TeacherProvider = ({ children }) => {
       },
       admin, refreshAdmin,
       classes, archived, messaging, classError, loadingClasses, refreshClasses,
-      devoirs, devoirsError, refreshDevoirs,
+      devoirs, devoirsError, refreshDevoirs, pulse,
     }),
-    [teacher, gate, check, logout, enter, admin, refreshAdmin, classes, archived, messaging, classError, loadingClasses, refreshClasses, devoirs, devoirsError, refreshDevoirs]
+    [teacher, gate, check, logout, enter, admin, refreshAdmin, classes, archived, messaging, classError, loadingClasses, refreshClasses, devoirs, devoirsError, refreshDevoirs, pulse]
   );
 
   return <TeacherContext.Provider value={value}>{children}</TeacherContext.Provider>;

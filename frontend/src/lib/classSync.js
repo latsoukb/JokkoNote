@@ -34,6 +34,7 @@ const REFUSALS = {
   not_teacher: [403, 'Ce compte n’a pas l’accès enseignant.'],
   not_owner: [403, 'Cette classe n’est pas à toi, ou n’existe pas pour les messages.'],
   not_found: [404, 'Ce message n’existe plus.'],
+  bad_students: [400, 'Un élève choisi n’est plus dans la classe : recommence le choix.'],
   exists: [409, 'Ce code de classe est déjà pris : choisis-en un autre.'],
   archived: [409, 'Classe archivée : restaure-la d’abord.'],
   rate_limited: [429, 'Beaucoup de classes créées aujourd’hui : réessaie demain.'],
@@ -57,7 +58,7 @@ const rpc = async (name, args = {}) => {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (res.ok) return data;
-  const known = REFUSALS[data?.message] || (res.status === 401 ? REFUSALS.no_session : null);
+  const known = (data?.code === 'PGRST202' && [404, 'Cette nouveauté n’est pas encore activée sur le serveur. Rien n’a été envoyé.']) || REFUSALS[data?.message] || (res.status === 401 ? REFUSALS.no_session : null);
   if (!known) throw new UserError(MESSAGING_DOWN, 'down');
   throw Object.assign(new UserError(known[1], 'refused'), { status: known[0] });
 };
@@ -94,6 +95,8 @@ export const removeStudent = (classId, deviceId) => rpc('jokko_unenroll', { p_cl
 export const enrollStudent = (classId, deviceId, displayName) =>
   rpc('jokko_enroll', { p_class: classId, p_device: normalizeDeviceId(deviceId), p_name: displayName });
 export const pushClassCommunication = (classId, payload) => rpc('jokko_send', { p_class: classId, p_payload: payload });
+/** À des élèves choisis, par leur compte. Fonction à part : une base plus ancienne refuse, au lieu d'écrire à toute la classe. */
+export const messageStudents = (classId, payload, users) => rpc('jokko_send_to', { p_class: classId, p_payload: payload, p_users: users });
 export const deleteCommunication = (classId, commId) => rpc('jokko_message_delete', { p_class: classId, p_id: commId });
 
 export const fileToAttachment = (file) =>

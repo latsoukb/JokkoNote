@@ -2,21 +2,23 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Confirm, Field, Group, IconButton, Note, Row } from './kit';
+import Students, { nameList } from './Students';
 import { useTeacher } from '../../context/TeacherContext';
 import * as sync from '../../lib/classSync';
 import { messagingRoom } from '../../lib/classes';
 import { formatDate } from '../../lib/devoirs';
 import { human } from '../../lib/errors';
 
-/** Messages et fichiers vers les tablettes inscrites (fonctions `jokko_*`). */
+/** Messages et fichiers aux élèves connectés à leur compte et aux tablettes inscrites (fonctions `jokko_*`). */
 const MessagesPanel = ({ klass }) => {
-  const { teacher, refreshClasses } = useTeacher();
+  const { teacher, refreshClasses, pulse } = useTeacher();
   const [room, setRoom] = useState(null);
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [files, setFiles] = useState([]);
-  const [target, setTarget] = useState('');
+  const [chosen, setChosen] = useState(null); // comptes choisis ; null : toute la classe
+  const [target, setTarget] = useState(''); // une seule tablette
   const [deadline, setDeadline] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -34,7 +36,7 @@ const MessagesPanel = ({ klass }) => {
   }, [klass.id, klass.name]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, pulse]);
 
   const run = async (label, action) => {
     setBusy(label);
@@ -61,12 +63,15 @@ const MessagesPanel = ({ klass }) => {
   const send = (e) => {
     e.preventDefault();
     if (!title.trim() && !body.trim() && !files.length) return toast.error('Ajoute un titre, un message ou un fichier.');
+    if (chosen && !chosen.length) return toast.error('Coche au moins un élève.');
     return run('send', async () => {
-      await sync.pushClassCommunication(klass.id, sync.buildCommPayload({
+      const payload = sync.buildCommPayload({
         title, body, attachments: files, teacherId: teacher.id, teacherName: teacher.displayName,
         deadlineAt: deadline ? new Date(deadline).getTime() : null,
         targetDeviceIds: target ? [target] : null,
-      }));
+      });
+      if (chosen) await sync.messageStudents(klass.id, payload, chosen);
+      else await sync.pushClassCommunication(klass.id, payload);
       setTitle('');
       setBody('');
       setFiles([]);
@@ -82,18 +87,23 @@ const MessagesPanel = ({ klass }) => {
   }
 
   const students = room.students || [];
+  const members = klass.members || [];
+  const nameOf = (id) => members.find((m) => m.user_id === id)?.name || 'élève parti';
   const sent = room.communications || [];
 
   return (
     <>
       {error ? <Note action={<Button onClick={load}>Réessayer</Button>}>{error}</Note> : null}
       <form onSubmit={send} className="card mb-6 p-4">
-        <Field label="À">
-          <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">Toute la classe</option>
-            {students.map((s) => <option key={s.deviceId} value={s.deviceId}>{s.displayName}</option>)}
-          </select>
-        </Field>
+        {target ? null : <Students members={members} value={chosen} onChange={setChosen} />}
+        {students.length && !chosen ? (
+          <Field label="Ou une seule tablette">
+            <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">Non</option>
+              {students.map((s) => <option key={s.deviceId} value={s.deviceId}>{s.displayName}</option>)}
+            </select>
+          </Field>
+        ) : null}
         <Field label="Titre"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></Field>
         <Field label="Message"><textarea className="field py-2.5" rows={3} value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} /></Field>
         <Field label="Échéance (facultatif)"><input type="datetime-local" className="field" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
@@ -115,7 +125,7 @@ const MessagesPanel = ({ klass }) => {
           <Row
             key={c.id}
             title={c.title || 'Sans titre'}
-            detail={`${formatDate(c.createdAt)} · ${(c.readBy || []).length} lu${(c.readBy || []).length > 1 ? 's' : ''}${c.targetDeviceIds?.length ? ' · privé' : ''}${c.deadlineAt ? ` · pour le ${formatDate(c.deadlineAt)}` : ''}`}
+            detail={`${formatDate(c.createdAt)} · ${(c.readBy || []).length} lu${(c.readBy || []).length > 1 ? 's' : ''}${c.targetUserIds ? ` · pour ${nameList(c.targetUserIds.map(nameOf))}` : c.targetDeviceIds?.length ? ' · une tablette' : ''}${c.deadlineAt ? ` · pour le ${formatDate(c.deadlineAt)}` : ''}`}
           >
             <IconButton icon={Trash2} label="Supprimer le message" onClick={() => setConfirm({ message: c })} />
           </Row>
@@ -136,7 +146,7 @@ const MessagesPanel = ({ klass }) => {
         }}
         className="card mb-4 p-4"
       >
-        <p className="mb-3 text-[14px] text-label-2">Pour les messages, inscris la tablette avec les 8 caractères affichés dans SeNote, Réception.</p>
+        <p className="mb-3 text-[14px] text-label-2">Les élèves connectés à leur compte reçoivent déjà les messages. Tablette sans compte : inscris-la avec les 8 caractères affichés dans SeNote, Réception.</p>
         <div className="flex flex-wrap gap-3">
           <Field label="Code de la tablette" className="min-w-0 flex-1 basis-40"><input className="field font-mono uppercase" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></Field>
           <Field label="Prénom" className="min-w-0 flex-1 basis-40"><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></Field>
