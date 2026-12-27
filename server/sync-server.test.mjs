@@ -141,3 +141,21 @@ test('supprimer une classe l’archive : messages et élèves gardés, puis rest
   assert.equal((await api('POST', '/classes/CLS-Z/restore', 'prof')).status, 200);
   assert.deepEqual(await titles(), ['Sortie']);
 });
+
+test('jamais de texte technique : demande illisible, identifiant de classe douteux, santé', async () => {
+  const bad = await fetch(`${base}/auth/login`, { method: 'POST', body: '{' });
+  assert.equal(bad.status, 400);
+  assert.doesNotMatch((await bad.json()).error, /JSON|token|position/i);
+  assert.equal((await api('GET', '/classes/..%2F..%2Fdata/communications/x')).status, 404);
+  assert.equal((await api('GET', '/health')).data.storageOk, true);
+  // Stockage cassé : message humain, et la santé le dit.
+  fs.renameSync(path.join(dir, 'data'), path.join(dir, 'data-off'));
+  try {
+    const broken = await api('GET', '/students/dev-AAAAAAAA/inbox');
+    assert.equal(broken.status, 503);
+    assert.doesNotMatch(broken.data.error, /ENOENT|fetch|scandir/i);
+    assert.equal((await api('GET', '/health')).data.storageOk, false);
+  } finally {
+    fs.renameSync(path.join(dir, 'data-off'), path.join(dir, 'data'));
+  }
+});

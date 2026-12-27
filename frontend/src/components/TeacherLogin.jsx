@@ -1,76 +1,88 @@
 import React, { useState } from 'react';
 import { Sun, Moon } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Label } from './ui/label';
 import Logo from './Logo';
+import { Button, Field, IconButton } from './desk/kit';
 import { useTeacher } from '../context/TeacherContext';
 import { useTheme } from '../context/ThemeContext';
-import { JOKKO } from '../lib/jokkoTheme';
+import { human } from '../lib/errors';
 
+const TEXT = {
+  ask: ['Accès enseignant', 'Ce compte n’a pas encore d’accès enseignant. Demande-le : l’équipe SeNote vérifie chaque demande avant d’ouvrir JokkoNote.'],
+  pending: ['Demande envoyée', 'Ton compte enseignant attend sa validation. Tu pourras entrer dès qu’il sera validé.'],
+  rejected: ['Demande refusée', 'Ce compte n’a pas été validé comme enseignant. Si c’est une erreur, contacte l’équipe SeNote.'],
+  error: ['Impossible de vérifier ton compte', ''],
+};
+
+/** Connexion, et ce qui sépare un compte Google du bureau : la validation de l'enseignant. */
 const TeacherLogin = () => {
-  const { login, googleLogin, googleError, syncConfigured } = useTeacher();
+  const { gate, check, logout, login, googleLogin, askAccess } = useTeacher();
   const { theme, toggleTheme } = useTheme();
   const [legacy, setLegacy] = useState(false);
-  const [loginUser, setLoginUser] = useState('');
-  const [loginPass, setLoginPass] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const run = async (action) => {
+    setBusy(true);
     setError('');
-    setLoading(true);
     try {
-      await login(loginUser, loginPass);
-    } catch (err) {
-      setError(err.message || 'Erreur');
+      await action();
+    } catch (e) {
+      setError(human(e));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
+  const signedIn = TEXT[gate.status];
+
   return (
-    <div className={`relative flex items-center justify-center px-4 ${JOKKO.page}`}>
-      <Button variant="ghost" size="icon" className="absolute top-4 right-4" onClick={toggleTheme} aria-label="Thème" type="button">
-        {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-      </Button>
-      <div className={`w-full max-w-sm p-8 ${JOKKO.card} text-center`}>
-        <div className="flex justify-center mb-6">
-          <Logo size="lg" />
-        </div>
-        <h1 className="text-xl font-semibold mb-1">Portail professeur</h1>
-        <p className={`text-sm mb-6 ${JOKKO.muted}`}>Messages, PDF et images vers vos classes.</p>
+    <main className="relative flex min-h-dvh items-center justify-center px-4 py-10">
+      <IconButton icon={theme === 'dark' ? Sun : Moon} label="Changer de thème" onClick={toggleTheme} className="absolute right-3 top-3" />
+      <div className="w-full max-w-sm rounded-3xl bg-surface p-7 text-center shadow-sm">
+        <Logo size="lg" />
+        <p className="mb-6 mt-1 text-[15px] text-label-2">Le bureau du professeur</p>
 
-        <Button type="button" className={`w-full ${JOKKO.btnPrimary}`} onClick={googleLogin}>
-          Se connecter avec Google
-        </Button>
-        <p className={`text-xs mt-2 ${JOKKO.muted}`}>Le même compte que dans SeNote, avec le rôle « Enseignant » validé.</p>
-        {googleError && <p role="alert" className="text-sm text-jokko mt-3">{googleError}</p>}
-        {!syncConfigured && <p className="text-xs text-amber-600 mt-3">Serveur sync non configuré.</p>}
-
-        {legacy ? (
-          <form onSubmit={submit} className="mt-6 space-y-3 text-left">
-            <div className="space-y-1">
-              <Label htmlFor="login">Identifiant</Label>
-              <Input id="login" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} className={JOKKO.input} required autoComplete="username" />
+        {gate.status === 'checking' ? (
+          <p className="py-4 text-label-2" role="status">Vérification…</p>
+        ) : signedIn ? (
+          <>
+            <h1 className="text-[20px] font-bold">{signedIn[0]}</h1>
+            <p className="mt-2 text-[15px] text-label-2">{gate.status === 'error' ? gate.message : signedIn[1]}</p>
+            {gate.email ? <p className="mt-2 break-all text-[13px] text-label-2">{gate.email}</p> : null}
+            <div className="mt-5 flex flex-col gap-2">
+              {gate.status === 'ask' ? (
+                <Button variant="primary" disabled={busy} onClick={() => run(askAccess)}>Demander un accès enseignant</Button>
+              ) : (
+                <Button variant="primary" disabled={busy} onClick={() => run(check)}>Vérifier à nouveau</Button>
+              )}
+              <Button variant="plain" onClick={logout}>Changer de compte</Button>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="pass">Mot de passe</Label>
-              <Input id="pass" type="password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} className={JOKKO.input} required autoComplete="current-password" />
-            </div>
-            {error && <p className="text-sm text-jokko">{error}</p>}
-            <Button type="submit" variant="outline" className={`w-full ${JOKKO.btnGhost}`} disabled={loading}>
-              {loading ? '…' : 'Connexion'}
-            </Button>
-          </form>
+          </>
         ) : (
-          <button type="button" className={`mt-6 text-sm underline ${JOKKO.muted}`} onClick={() => setLegacy(true)}>
-            Ancien compte avec identifiant
-          </button>
+          <>
+            <Button variant="primary" className="w-full" onClick={() => run(googleLogin)}>Se connecter avec Google</Button>
+            <p className="mt-2 text-[13px] text-label-2">Le même compte Google que dans SeNote.</p>
+            {gate.message ? <p role="alert" className="mt-3 text-[14px] text-accent-text">{gate.message}</p> : null}
+            {legacy ? (
+              <form className="mt-6 text-left" onSubmit={(e) => { e.preventDefault(); run(() => login(name, password)); }}>
+                <Field label="Identifiant">
+                  <input className="field" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="username" />
+                </Field>
+                <Field label="Mot de passe">
+                  <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+                </Field>
+                <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Connexion…' : 'Connexion'}</Button>
+              </form>
+            ) : (
+              <Button variant="plain" className="mt-4" onClick={() => setLegacy(true)}>Ancien compte avec identifiant</Button>
+            )}
+          </>
         )}
+        {error ? <p role="alert" className="mt-3 text-[14px] text-accent-text">{error}</p> : null}
       </div>
-    </div>
+    </main>
   );
 };
 

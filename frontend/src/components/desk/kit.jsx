@@ -1,0 +1,168 @@
+/** Les quelques formes du bureau : boutons, listes groupées, fenêtres, onglets. */
+import React, { useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { X } from 'lucide-react';
+import { cn } from '../../lib/utils';
+
+const VARIANTS = {
+  primary: 'bg-accent text-white active:brightness-90',
+  secondary: 'bg-fill/15 text-label active:bg-fill/25',
+  plain: 'text-accent-text active:bg-fill/15',
+  destructive: 'bg-fill/15 text-red-600 dark:text-red-400 active:bg-fill/25',
+};
+
+export const Button = React.forwardRef(({ variant = 'secondary', className, type = 'button', ...props }, ref) => (
+  <button
+    ref={ref}
+    type={type}
+    className={cn(
+      'inline-flex min-h-11 select-none items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold outline-none transition-[transform,background-color,filter] duration-100 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40',
+      VARIANTS[variant],
+      className,
+    )}
+    {...props}
+  />
+));
+Button.displayName = 'Button';
+
+export const IconButton = ({ icon: Icon, label, className, ...props }) => (
+  <button
+    type="button"
+    aria-label={label}
+    title={label}
+    className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none active:bg-fill/20 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-white', className)}
+    {...props}
+  >
+    <Icon size={20} aria-hidden="true" />
+  </button>
+);
+
+export const Group = ({ title, action, empty, footer, children }) => (
+  <section className="mb-6">
+    {title || action ? (
+      <div className="mb-2 flex min-h-8 items-center justify-between gap-2 px-1">
+        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-label-2">{title}</h2>
+        {action}
+      </div>
+    ) : null}
+    {React.Children.toArray(children).length ? (
+      <ul className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface">{children}</ul>
+    ) : (
+      <p className="rounded-2xl bg-surface px-4 py-8 text-center text-[15px] text-label-2">{empty}</p>
+    )}
+    {footer ? <p className="mt-2 px-4 text-[13px] text-label-2">{footer}</p> : null}
+  </section>
+);
+
+export const Row = ({ title, detail, onClick, selected, children }) => {
+  const text = (
+    <span className="min-w-0 flex-1 basis-40">
+      <span className="block break-words font-medium">{title}</span>
+      {detail ? <span className={cn('block break-words text-[13px]', selected ? 'text-white' : 'text-label-2')}>{detail}</span> : null}
+    </span>
+  );
+  return (
+    <li className={cn(selected && 'bg-accent text-white')}>
+      {onClick ? (
+        <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none active:bg-fill/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+          {text}
+          {children}
+        </button>
+      ) : (
+        <div className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-2.5">
+          {text}
+          {children}
+        </div>
+      )}
+    </li>
+  );
+};
+
+const TONES = {
+  gray: 'bg-fill/15 text-label',
+  orange: 'bg-amber-200 text-amber-950 dark:bg-amber-400/25 dark:text-amber-200',
+  red: 'bg-red-600 text-white',
+  green: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-200',
+};
+export const Badge = ({ state }) => (
+  <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums', TONES[state.tone])}>{state.label}</span>
+);
+
+export const Segmented = ({ label, value, onChange, items }) => (
+  <div role="tablist" aria-label={label} className="mb-5 flex gap-1 rounded-2xl bg-fill/15 p-1">
+    {items.map(([id, text, count]) => (
+      <button
+        key={id}
+        type="button"
+        role="tab"
+        aria-selected={value === id}
+        onClick={() => onChange(id)}
+        className={cn('min-h-10 flex-1 rounded-xl px-2 text-[14px] font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent', value === id ? 'bg-surface shadow-sm' : 'text-label-2')}
+      >
+        {text}{count ? ` · ${count}` : ''}
+      </button>
+    ))}
+  </div>
+);
+
+export const Note = ({ children, action }) => (
+  <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3 text-[14px]">
+    <p className="min-w-0 flex-1 basis-52">{children}</p>
+    {action}
+  </div>
+);
+
+/** Feuille : en bas sur téléphone, au centre ailleurs. */
+export const Sheet = ({ title, description, onClose, children, footer }) => (
+  <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <Dialog.Content
+        {...(description ? {} : { 'aria-describedby': undefined })}
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-3xl bg-surface text-label outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-[32rem] sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl sm:shadow-2xl"
+      >
+        <header className="flex items-start gap-2 py-3 pl-5 pr-3">
+          <div className="min-w-0 flex-1 pt-2">
+            <Dialog.Title className="break-words text-[20px] font-bold leading-tight">{title}</Dialog.Title>
+            {description ? <Dialog.Description className="mt-1 text-[14px] text-label-2">{description}</Dialog.Description> : null}
+          </div>
+          <Dialog.Close asChild>
+            <IconButton icon={X} label="Fermer" />
+          </Dialog.Close>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+        {footer ? <footer className="flex justify-end gap-2 border-t border-line/70 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</footer> : null}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
+);
+
+/** Confirmation d'un geste à conséquence ; `onConfirm` peut être asynchrone. */
+export const Confirm = ({ title, description, label, destructive, onConfirm, onClose }) => {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    await onConfirm();
+    onClose();
+  };
+  return (
+    <Sheet
+      title={title}
+      description={description}
+      onClose={onClose}
+      footer={(
+        <>
+          <Button onClick={onClose}>Annuler</Button>
+          <Button variant={destructive ? 'destructive' : 'primary'} onClick={go} disabled={busy}>{label}</Button>
+        </>
+      )}
+    />
+  );
+};
+
+export const Field = ({ label, children, className }) => (
+  <label className={cn('mb-3 block text-[13px] font-medium text-label-2', className)}>
+    <span className="mb-1 block">{label}</span>
+    {children}
+  </label>
+);

@@ -1,6 +1,15 @@
 // craco.config.js
 const path = require("path");
+const fs = require("fs");
 require("dotenv").config();
+
+// Worker pdf.js servi comme fichier du site, précédé du complément `.at()` (fichier généré, pas versionné).
+const polyfill = fs.readFileSync(path.resolve(__dirname, "src/lib/pdfPolyfills.js"), "utf8");
+const worker = fs
+  .readFileSync(path.resolve(__dirname, "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"), "utf8")
+  .replace(/^\/\/# sourceMappingURL=.*$/m, "");
+fs.mkdirSync(path.resolve(__dirname, "public"), { recursive: true });
+fs.writeFileSync(path.resolve(__dirname, "public/pdf.worker.mjs"), `{\n${polyfill}\n}\n${worker}`);
 
 // Check if we're in development/preview mode (not production build)
 // Craco sets NODE_ENV=development for start, NODE_ENV=production for build

@@ -1,15 +1,17 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import { TeacherProvider, useTeacher } from './context/TeacherContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import TeacherLogin from './components/TeacherLogin';
 import TeacherPortal from './pages/TeacherPortal';
-import { Toaster } from './components/ui/sonner';
 
 const Gate = () => {
   const { teacher } = useTeacher();
   return teacher ? <TeacherPortal /> : <TeacherLogin />;
 };
+
+const Toasts = () => <Toaster theme={useTheme().theme} position="top-center" />;
 
 function App() {
   return (
@@ -17,11 +19,10 @@ function App() {
       <TeacherProvider>
         <BrowserRouter basename={process.env.PUBLIC_URL || ''}>
           <Routes>
-            <Route path="/" element={<Gate />} />
             <Route path="*" element={<Gate />} />
           </Routes>
         </BrowserRouter>
-        <Toaster richColors position="bottom-right" />
+        <Toasts />
       </TeacherProvider>
     </ThemeProvider>
   );

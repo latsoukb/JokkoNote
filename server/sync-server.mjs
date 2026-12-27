@@ -20,7 +20,7 @@ import {
 } from './teachers.mjs';
 import { REFUSALS, senoteAccount } from './senote.mjs';
 
-const SERVER_VERSION = 5;
+const SERVER_VERSION = 6;
 
 // Inscription ouverte uniquement si JOKKO_ALLOW_REGISTER=true (creation du 1er compte).
 const ALLOW_REGISTER = process.env.JOKKO_ALLOW_REGISTER === 'true';
@@ -207,9 +207,18 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
     const parts = url.pathname.split('/').filter(Boolean);
 
+    // Une adresse de classe ne contient que des lettres, chiffres et tirets : rien d'autre n'atteint le stockage.
+    if (parts[0] === 'classes' && parts[1] && !/^[A-Za-z0-9-]{1,60}$/.test(parts[1])) {
+      send(req, res, 404, { error: 'Classe introuvable' });
+      return;
+    }
+
     if (req.method === 'GET' && url.pathname === '/health') {
+      // Toujours 200 (Render s'en sert pour déployer) ; `storageOk` dit si la base répond vraiment.
+      const storageOk = await (async () => listClassIds())().then(() => true, () => false);
       send(req, res, 200, {
         ok: true,
+        storageOk,
         storage: storageMode,
         teachers: teachersStorageMode(),
         auth: true,
@@ -527,8 +536,10 @@ const server = http.createServer(async (req, res) => {
 
     send(req, res, 404, { error: 'Not found' });
   } catch (err) {
+    // Le détail reste dans les journaux : jamais de texte technique à l'écran.
     console.error(err);
-    send(req, res, 500, { error: err.message || 'Erreur serveur' });
+    if (err instanceof SyntaxError) send(req, res, 400, { error: 'Demande illisible.' });
+    else send(req, res, 503, { error: 'La messagerie est momentanément indisponible.' });
   }
 });
 
