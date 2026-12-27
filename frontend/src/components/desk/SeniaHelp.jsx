@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Button, Field } from './kit';
+import GeminiKey from './GeminiKey';
 import { askSenia } from '../../lib/senia';
+import { geminiFirst, loadKey } from '../../lib/gemini';
 import { formatMark } from '../../lib/devoirs';
 import { human } from '../../lib/errors';
 
@@ -13,6 +15,7 @@ const SeniaHelp = ({ devoir, copy, onMark, onComment }) => {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [connecting, setConnecting] = useState(false);
 
   const ask = async () => {
     setBusy(true);
@@ -47,9 +50,15 @@ const SeniaHelp = ({ devoir, copy, onMark, onComment }) => {
       </Field>
       <Button className="w-full" onClick={ask} disabled={busy}>{busy ? 'SeNia lit la copie…' : s ? 'Relire la copie' : 'Pré-corriger avec SeNia'}</Button>
       {error ? <p role="alert" className="mt-2 text-[14px] text-accent-text">{error}</p> : null}
+      <Button variant="plain" className="mt-1 w-full" onClick={() => setConnecting(true)}>
+        {loadKey() ? (geminiFirst() ? 'Gemini corrige' : 'Gemini en secours') : 'Connecte Gemini'}
+      </Button>
+      {connecting ? <GeminiKey onClose={() => setConnecting(false)} /> : null}
       {s ? (
         <div className="mt-3 text-[14px]" data-testid="senia-suggestion">
           <p className="font-semibold">À vérifier : SeNia peut se tromper, surtout sur l’écriture manuscrite.</p>
+          {result.viaGemini ? <p className="text-label-2">Lu par Gemini, avec ta clé.</p> : null}
+          {result.left != null ? <p className="text-label-2">Il te reste {result.left} message{result.left > 1 ? 's' : ''} SeNia aujourd’hui.</p> : null}
           {result.pagesRead < result.pagesTotal ? <p className="text-label-2">Elle n’a lu que {result.pagesRead} pages sur {result.pagesTotal}.</p> : null}
           {result.subjectRead ? null : <p className="text-label-2">Le sujet est une image qu’elle n’a pas lue : écris les questions dans le barème.</p>}
           {s.unreadable ? <p className="text-label-2">Non lu : {s.unreadable}</p> : null}

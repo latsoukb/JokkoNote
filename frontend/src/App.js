@@ -11,7 +11,7 @@ const Gate = () => {
   return teacher ? <TeacherPortal /> : <TeacherLogin />;
 };
 
-const Toasts = () => <Toaster theme={useTheme().theme} position="top-center" />;
+const Toasts = () => <Toaster theme={useTheme().theme} position="top-center" offset="max(1rem, env(safe-area-inset-top))" />;
 
 function App() {
   return (

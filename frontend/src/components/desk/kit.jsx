@@ -30,7 +30,7 @@ export const IconButton = ({ icon: Icon, label, className, ...props }) => (
     type="button"
     aria-label={label}
     title={label}
-    className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none active:bg-fill/20 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-white', className)}
+    className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none active:bg-fill/20 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 aria-pressed:bg-accent aria-pressed:text-white [@media(hover:hover)]:hover:bg-fill/10 [@media(hover:hover)]:aria-pressed:hover:bg-accent', className)}
     {...props}
   >
     <Icon size={20} aria-hidden="true" />
@@ -41,35 +41,37 @@ export const Group = ({ title, action, empty, footer, children }) => (
   <section className="mb-6">
     {title || action ? (
       <div className="mb-2 flex min-h-8 items-center justify-between gap-2 px-1">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wide text-label-2">{title}</h2>
+        <h2 className="type-headline">{title}</h2>
         {action}
       </div>
     ) : null}
     {React.Children.toArray(children).length ? (
-      <ul className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface">{children}</ul>
+      <ul className="card divide-y divide-line/70 overflow-hidden">{children}</ul>
     ) : (
-      <p className="rounded-2xl bg-surface px-4 py-8 text-center text-[15px] text-label-2">{empty}</p>
+      <p className="card px-4 py-8 text-center type-callout text-label-2">{empty}</p>
     )}
-    {footer ? <p className="mt-2 px-4 text-[13px] text-label-2">{footer}</p> : null}
+    {footer ? <p className="mt-2 px-1 type-footnote text-label-2">{footer}</p> : null}
   </section>
 );
 
-export const Row = ({ title, detail, onClick, selected, tone, children }) => {
+export const Row = ({ title, detail, onClick, tone, leading, children }) => {
   const text = (
     <span className="min-w-0 flex-1 basis-40">
-      <span className="block break-words font-medium">{title}</span>
-      {detail ? <span className={cn('block break-words text-[13px]', selected ? 'text-white' : tone ? '' : 'text-label-2')}>{detail}</span> : null}
+      <span className="block break-words type-callout font-semibold">{title}</span>
+      {detail ? <span className={cn('block break-words type-footnote', tone ? '' : 'text-label-2')}>{detail}</span> : null}
     </span>
   );
   return (
-    <li data-tone={tone} className={cn(tone && TONES[tone], selected && 'bg-accent text-white')}>
+    <li data-tone={tone} className={cn(tone && TONES[tone])}>
       {onClick ? (
-        <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none active:bg-fill/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
+        <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors duration-100 active:bg-fill/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [@media(hover:hover)]:hover:bg-fill/10">
+          {leading}
           {text}
           {children}
         </button>
       ) : (
         <div className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-2.5">
+          {leading}
           {text}
           {children}
         </div>
@@ -99,7 +101,7 @@ export const State = ({ state }) => (
 );
 
 export const Segmented = ({ label, value, onChange, items }) => (
-  <div role="tablist" aria-label={label} className="mb-5 flex gap-1 rounded-2xl bg-fill/15 p-1">
+  <div role="tablist" aria-label={label} className="mb-5 flex gap-1 rounded-xl bg-fill/15 p-1">
     {items.map(([id, text, count]) => (
       <button
         key={id}
@@ -107,7 +109,7 @@ export const Segmented = ({ label, value, onChange, items }) => (
         role="tab"
         aria-selected={value === id}
         onClick={() => onChange(id)}
-        className={cn('min-h-10 flex-1 rounded-xl px-2 text-[14px] font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent', value === id ? 'bg-surface shadow-sm' : 'text-label-2')}
+        className={cn('min-h-10 flex-1 rounded-[0.6rem] px-2 type-callout font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent', value === id ? 'bg-surface shadow-sm dark:bg-fill/40' : 'text-label-2')}
       >
         {text}{count ? ` · ${count}` : ''}
       </button>
@@ -116,7 +118,7 @@ export const Segmented = ({ label, value, onChange, items }) => (
 );
 
 export const Note = ({ children, action }) => (
-  <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-fill/10 px-4 py-3 text-[14px]">
+  <div role="status" className="card mb-4 flex flex-wrap items-center gap-3 px-4 py-3 type-callout">
     <p className="min-w-0 flex-1 basis-52">{children}</p>
     {action}
   </div>
@@ -169,6 +171,39 @@ export const Confirm = ({ title, description, label, destructive, onConfirm, onC
     />
   );
 };
+
+/** Vide utile : ce qu'il n'y a pas, et quoi faire. */
+export const Empty = ({ icon: Icon, title, children, action }) => (
+  <div className="card flex flex-col items-center px-6 py-12 text-center">
+    <Icon size={36} strokeWidth={1.6} aria-hidden="true" className="mb-3 text-label-2" />
+    <p className="type-headline">{title}</p>
+    {children ? <p className="mt-1 max-w-sm text-balance type-callout text-label-2">{children}</p> : null}
+    {action ? <div className="mt-5">{action}</div> : null}
+  </div>
+);
+
+/** En-tête d'une page : grand titre, une ligne dessous, les actions à droite. */
+export const PageHead = ({ title, detail, children }) => (
+  <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <div className="min-w-0">
+      <h1 className="break-words type-large-title">{title}</h1>
+      {detail ? <p className="mt-1 type-callout text-label-2">{detail}</p> : null}
+    </div>
+    {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
+  </div>
+);
+
+export const Switch = ({ label, detail, checked, onChange, disabled }) => (
+  <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:opacity-60">
+    <span className="min-w-0 flex-1">
+      <span className="block type-callout font-semibold">{label}</span>
+      {detail ? <span className="block type-footnote text-label-2">{detail}</span> : null}
+    </span>
+    <span aria-hidden="true" className={cn('relative h-[1.9rem] w-[3.1rem] shrink-0 rounded-full transition-colors duration-200', checked ? 'bg-accent' : 'bg-fill/35')}>
+      <span className={cn('absolute left-0.5 top-0.5 h-[1.65rem] w-[1.65rem] rounded-full bg-white shadow transition-transform duration-200', checked && 'translate-x-[1.2rem]')} />
+    </span>
+  </button>
+);
 
 export const Field = ({ label, children, className }) => (
   <label className={cn('mb-3 block text-[13px] font-medium text-label-2', className)}>

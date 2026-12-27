@@ -87,7 +87,7 @@ const MessagesPanel = ({ klass }) => {
   return (
     <>
       {error ? <Note action={<Button onClick={load}>Réessayer</Button>}>{error}</Note> : null}
-      <form onSubmit={send} className="mb-6 rounded-2xl bg-surface p-4">
+      <form onSubmit={send} className="card mb-6 p-4">
         <Field label="À">
           <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">Toute la classe</option>
@@ -134,7 +134,7 @@ const MessagesPanel = ({ klass }) => {
             refreshClasses();
           });
         }}
-        className="mb-4 rounded-2xl bg-surface p-4"
+        className="card mb-4 p-4"
       >
         <p className="mb-3 text-[14px] text-label-2">Pour les messages, inscris la tablette avec les 8 caractères affichés dans SeNote, Réception.</p>
         <div className="flex flex-wrap gap-3">

@@ -8,11 +8,12 @@ module.exports = {
       colors: {
         canvas: color('canvas'),
         surface: color('surface'),
+        bar: color('bar'),
         label: { DEFAULT: color('label'), 2: color('label-2') },
         fill: color('fill'),
         line: color('line'),
         accent: { DEFAULT: color('accent'), text: color('accent-text') },
-        jokko: '#FF7700',
+        jokko: color('brand'),
       },
     },
   },

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Reprend les données de l'ancien serveur Render « jokko-sync » : écrit un fichier SQL à coller dans le
+ * Reprend les données de l'ancien serveur de messages : écrit un fichier SQL à coller dans le
  * SQL Editor de Supabase (projet SeNote). Rien n'est envoyé ni effacé ; rejouable sans doublon.
  *
- *   OLD_SUPABASE_URL=… OLD_SERVICE_ROLE_KEY=… node scripts/reprendre-anciens-messages.mjs   (valeurs lues sur Render)
+ *   OLD_SUPABASE_URL=… OLD_SERVICE_ROLE_KEY=… node scripts/reprendre-anciens-messages.mjs   (ancien projet Supabase)
  *   node scripts/reprendre-anciens-messages.mjs dossier-data/                               (stockage en fichiers)
  */
 import fs from 'node:fs';

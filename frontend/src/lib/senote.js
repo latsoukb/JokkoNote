@@ -46,6 +46,7 @@ const keep = (data) => {
     user_id: data.user?.id,
     name: data.user?.user_metadata?.full_name || data.user?.email || 'Enseignant',
     email: data.user?.email || '',
+    photo: data.user?.user_metadata?.avatar_url || data.user?.user_metadata?.picture || '',
   };
   sessionStorage.setItem(SESSION, JSON.stringify(session));
   return session;
@@ -102,9 +103,16 @@ const rpc = async (name, args) => request(`/rest/v1/rpc/${name}`, args, await to
 
 /* Compte */
 export const myAccount = () => rpc('my_account');
-/** Demande d'accès enseignant : l'administrateur est prévenu et décide. */
-export const askTeacher = (role) =>
-  (role ? rpc('change_role', { p_from: role, p_to: 'teacher' }) : rpc('choose_role', { p_role: 'teacher' }));
+/** Demande d'accès enseignant : l'administrateur est prévenu et décide. Le rôle du compte dans SeNote n'y change rien. */
+export const askTeacher = () => rpc('ask_teacher');
+/** Nom affiché du compte (le même que dans SeNote) ; null s'il n'a jamais été choisi. */
+export const displayName = () => rpc('my_display_name');
+export const setDisplayName = (name) => rpc('set_display_name', { p_name: name });
+
+/* Administration : la base refuse tout compte qui n'est pas administrateur. */
+export const adminOverview = () => rpc('admin_overview');
+export const decideTeacher = (userId, approve) => rpc('admin_decide_teacher', { p_user: userId, p_approve: approve });
+export const revokeTeacher = (userId) => rpc('admin_revoke_teacher', { p_user: userId });
 
 /* Classes */
 export const teacherClasses = () => rpc('teacher_classes');

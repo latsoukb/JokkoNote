@@ -16,7 +16,23 @@ const inAWeek = () => {
   return localInput(d);
 };
 
-const NewDevoir = ({ klass, onClose, onCreated }) => {
+/** Un devoir : la ligne entière prend la couleur de son état. */
+export const DevoirRow = ({ devoir: d, now, klass, onClick }) => {
+  const state = devoirState(d, now);
+  const facts = [
+    klass?.name, state.label, formatDate(d.due_at), `${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}`,
+    d.late ? `${d.late} en retard` : null, toCorrect(d) ? `${toCorrect(d)} à corriger` : null,
+  ];
+  return (
+    <Row tone={state.tone} title={d.title} detail={facts.filter(Boolean).join(' · ')} onClick={onClick}>
+      <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
+    </Row>
+  );
+};
+
+/** `classes` : une seule, elle est choisie d'office ; plusieurs, on choisit. */
+export const NewDevoir = ({ classes, onClose, onCreated }) => {
+  const [classId, setClassId] = useState(classes.length === 1 ? classes[0].uuid : '');
   const [form, setForm] = useState({ title: '', instructions: '', due: inAWeek(), max: '20' });
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -27,6 +43,7 @@ const NewDevoir = ({ klass, onClose, onCreated }) => {
     e.preventDefault();
     const due = new Date(form.due);
     const max = Number(form.max.replace(',', '.'));
+    if (!classId) return setError('Choisis la classe.');
     if (!form.title.trim()) return setError('Donne un titre.');
     if (!(due.getTime() > Date.now())) return setError('La date limite doit être dans le futur.');
     if (!(max >= 1 && max <= 1000)) return setError('Choisis un barème entre 1 et 1000.');
@@ -34,7 +51,7 @@ const NewDevoir = ({ klass, onClose, onCreated }) => {
     setError('');
     try {
       const id = await db.createDevoir({
-        classId: klass.uuid, title: form.title, instructions: form.instructions, due: due.toISOString(), max,
+        classId, title: form.title, instructions: form.instructions, due: due.toISOString(), max,
         file: file ? await toPdfFile(file) : null, fileName: file?.name,
       });
       toast.success('Devoir envoyé à la classe');
@@ -47,9 +64,17 @@ const NewDevoir = ({ klass, onClose, onCreated }) => {
   };
 
   return (
-    <Sheet title="Nouveau devoir" description={klass.name} onClose={onClose}>
+    <Sheet title="Nouveau devoir" description={classes.length === 1 ? classes[0].name : undefined} onClose={onClose}>
       <form onSubmit={submit}>
-        <Field label="Titre"><input className="field" value={form.title} onChange={change('title')} maxLength={120} autoFocus /></Field>
+        {classes.length > 1 ? (
+          <Field label="Classe">
+            <select className="field" value={classId} onChange={(e) => setClassId(e.target.value)} autoFocus>
+              <option value="">Choisir…</option>
+              {classes.map((c) => <option key={c.uuid} value={c.uuid}>{c.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
+        <Field label="Titre"><input className="field" value={form.title} onChange={change('title')} maxLength={120} autoFocus={classes.length === 1} /></Field>
         <Field label="Consignes"><textarea className="field py-2.5" rows={4} value={form.instructions} onChange={change('instructions')} maxLength={4000} /></Field>
         <Field label="Sujet (PDF ou image, facultatif)">
           <input className="field py-2.5 text-[14px]" type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] || null)} />
@@ -65,7 +90,7 @@ const NewDevoir = ({ klass, onClose, onCreated }) => {
   );
 };
 
-const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
+export const DevoirDetail = ({ devoir, now, className, onBack, onCorrect, onChanged }) => {
   const [copies, setCopies] = useState(null);
   const [error, setError] = useState('');
   const [due, setDue] = useState(() => localInput(new Date(devoir.due_at)));
@@ -122,10 +147,11 @@ const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
 
   return (
     <>
-      <Button variant="plain" className="-ml-3 mb-1" onClick={onBack}><ChevronLeft size={18} aria-hidden="true" /> Tous les devoirs</Button>
+      <Button variant="plain" className="-ml-3 mb-1" onClick={onBack}><ChevronLeft size={18} aria-hidden="true" /> Retour</Button>
       <div data-tone={devoirState(devoir, now).tone} className={`mb-4 rounded-2xl p-4 ${TONES[devoirState(devoir, now).tone]}`}>
-        <h2 className="break-words text-[20px] font-bold">{devoir.title}</h2>
-        <p className="font-semibold tabular-nums">{devoirState(devoir, now).label}</p>
+        <h1 className="break-words type-title">{devoir.title}</h1>
+        {className ? <p className="type-callout">{className}</p> : null}
+        <p className="mt-1 font-semibold tabular-nums">{devoirState(devoir, now).label}</p>
         <p className="text-[14px]">À rendre le {formatDate(devoir.due_at)} · noté sur {devoir.max_mark}</p>
         {devoir.instructions ? <p className="mt-2 whitespace-pre-wrap">{devoir.instructions}</p> : null}
         {devoir.file_path ? <Button className="mt-3 bg-surface text-label active:bg-surface" onClick={openSujet}>Voir le sujet</Button> : null}
@@ -160,7 +186,7 @@ const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
       ) : null}
 
       {devoir.removed || devoir.archived ? null : (
-        <div className="rounded-2xl bg-surface p-4">
+        <div className="card p-4">
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Changer la date limite" className="mb-0 min-w-0 flex-1 basis-52">
               <input type="datetime-local" className="field" value={due} onChange={(e) => setDue(e.target.value)} />
@@ -193,7 +219,7 @@ const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
 };
 
 /** Les devoirs d'une classe, par année scolaire. */
-const DevoirsPanel = ({ klass, openId, onOpen, onCorrect }) => {
+const DevoirsPanel = ({ klass, onOpen }) => {
   const { devoirs, devoirsError, refreshDevoirs } = useTeacher();
   const [creating, setCreating] = useState(false);
   const [year, setYear] = useState(null);
@@ -201,28 +227,10 @@ const DevoirsPanel = ({ klass, openId, onOpen, onCorrect }) => {
   const thisYear = schoolYear(now);
   const shown = year ?? thisYear;
   const all = (devoirs?.list || []).filter((d) => d.class_id === klass.uuid);
-  const current = all.find((d) => d.id === openId);
-
-  if (current) {
-    return <DevoirDetail key={current.id} devoir={current} now={now} onBack={() => onOpen(null)} onCorrect={(student) => onCorrect(current.id, student)} onChanged={refreshDevoirs} />;
-  }
 
   const years = [...new Set([thisYear, ...all.map((d) => schoolYear(d.due_at))])].sort((a, b) => b - a);
   const inYear = all.filter((d) => schoolYear(d.due_at) === shown);
-  const card = (d) => {
-    const state = devoirState(d, now);
-    return (
-      <Row
-        key={d.id}
-        tone={state.tone}
-        title={d.title}
-        detail={`${state.label} · ${formatDate(d.due_at)} · ${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}${d.late ? ` · ${d.late} en retard` : ''}${toCorrect(d) ? ` · ${toCorrect(d)} à corriger` : ''}`}
-        onClick={() => onOpen(d.id)}
-      >
-        <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
-      </Row>
-    );
-  };
+  const card = (d) => <DevoirRow key={d.id} devoir={d} now={now} onClick={() => onOpen(d.id)} />;
 
   return (
     <>
@@ -237,11 +245,11 @@ const DevoirsPanel = ({ klass, openId, onOpen, onCorrect }) => {
         {klass.uuid ? <Button variant="primary" onClick={() => setCreating(true)}><Plus size={18} aria-hidden="true" /> Nouveau devoir</Button> : null}
       </div>
       {shown < thisYear ? <Note>Archive {schoolYearLabel(shown)} : devoirs, copies et notes sont conservés.</Note> : null}
-      <Group title="Devoirs" empty={!devoirs ? 'Chargement…' : 'Aucun devoir cette année.'}>{inYear.filter((d) => !d.removed).map(card)}</Group>
+      <Group empty={!devoirs ? 'Chargement…' : 'Aucun devoir cette année.'}>{inYear.filter((d) => !d.removed).map(card)}</Group>
       {inYear.some((d) => d.removed) ? <Group title="Devoirs supprimés">{inYear.filter((d) => d.removed).map(card)}</Group> : null}
       {creating ? (
         <NewDevoir
-          klass={klass}
+          classes={[klass]}
           onClose={() => setCreating(false)}
           onCreated={async () => {
             await refreshDevoirs();

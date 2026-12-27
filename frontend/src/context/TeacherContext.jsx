@@ -19,6 +19,7 @@ const stored = () => {
 /** Qui est connecté : un compte Google validé par la base, ou un ancien compte à identifiant (messages seuls). */
 export const TeacherProvider = ({ children }) => {
   const [teacher, setTeacher] = useState(stored);
+  const [admin, setAdmin] = useState(null); // null : pas administrateur ; sinon le nombre de demandes d'accès
   // { status: 'checking' | 'out' | 'ask' | 'pending' | 'rejected' | 'error', role, email }
   const [gate, setGate] = useState({ status: stored() ? 'out' : 'checking' });
   const [classes, setClasses] = useState([]);
@@ -45,13 +46,18 @@ export const TeacherProvider = ({ children }) => {
       }
       sync.setAuthToken(session.access_token);
       const me = await db.myAccount();
-      if (me.teacher === 'approved') {
-        enter({ id: `sb-${me.user_id}`, displayName: session.name, email: session.email, google: true });
+      setAdmin(me.admin ? me.requests || 0 : null);
+      if (me.teacher === 'approved' || me.admin) {
+        const name = await db.displayName().catch(() => null);
+        enter({
+          id: `sb-${me.user_id}`, displayName: name || session.name, email: session.email, photo: session.photo,
+          google: true, approved: me.teacher === 'approved', pending: me.teacher === 'pending',
+        });
         return;
       }
       enter(null);
       const status = me.teacher === 'pending' ? 'pending' : me.teacher === 'rejected' ? 'rejected' : 'ask';
-      setGate({ status, role: me.role, email: session.email });
+      setGate({ status, email: session.email, name: session.name, photo: session.photo });
     } catch (e) {
       setGate({ status: 'error', message: human(e) });
     }
@@ -59,6 +65,7 @@ export const TeacherProvider = ({ children }) => {
 
   useEffect(() => {
     if (teacher && !teacher.google) return;
+    // Session gardée d'une visite : l'écran est déjà là, le compte est relu derrière.
     db.finishGoogleLogin()
       .then(check)
       .catch((e) => setGate({ status: 'out', message: human(e, 'La connexion Google n’a pas abouti. Recommence.') }));
@@ -76,6 +83,10 @@ export const TeacherProvider = ({ children }) => {
 
   const refreshClasses = useCallback(async () => {
     if (!teacher) return;
+    if (teacher.google && !teacher.approved) {
+      setLoadingClasses(false);
+      return;
+    }
     try {
       if (teacher.google) {
         const next = await classesApi.loadClasses(teacher.id);
@@ -97,7 +108,7 @@ export const TeacherProvider = ({ children }) => {
   }, [teacher]);
 
   const refreshDevoirs = useCallback(async () => {
-    if (!teacher?.google) return;
+    if (!teacher?.google || !teacher.approved) return;
     try {
       const data = await db.listDevoirs();
       setDevoirs({ list: data.teaching, offset: Date.parse(data.now) - Date.now() });
@@ -106,6 +117,16 @@ export const TeacherProvider = ({ children }) => {
       setDevoirsError(human(e));
     }
   }, [teacher]);
+
+  const refreshAdmin = useCallback(async () => {
+    if (!teacher?.google) return;
+    try {
+      const me = await db.myAccount();
+      setAdmin(me.admin ? me.requests || 0 : null);
+    } catch {
+      /* relu à la prochaine minute */
+    }
+  }, [teacher?.google]);
 
   // Les remises arrivent pendant que le portail est ouvert.
   useEffect(() => {
@@ -117,7 +138,10 @@ export const TeacherProvider = ({ children }) => {
     const again = () => {
       if (document.visibilityState !== 'visible') return;
       refreshDevoirs();
-      if (teacher.google) refreshClasses();
+      if (teacher.google) {
+        refreshClasses();
+        refreshAdmin();
+      }
     };
     const onPush = ({ data }) => data?.type === 'jokko-refresh' && again();
     navigator.serviceWorker?.addEventListener('message', onPush);
@@ -130,7 +154,7 @@ export const TeacherProvider = ({ children }) => {
       document.removeEventListener('visibilitychange', again);
       window.removeEventListener('online', again);
     };
-  }, [teacher, refreshClasses, refreshDevoirs]);
+  }, [teacher, refreshClasses, refreshDevoirs, refreshAdmin]);
 
   // Le bureau ouvert redonne au serveur l'abonnement de cet appareil (il peut changer).
   useEffect(() => {
@@ -147,6 +171,7 @@ export const TeacherProvider = ({ children }) => {
     setClasses([]);
     setArchived([]);
     setDevoirs(null);
+    setAdmin(null);
     setLoadingClasses(true);
   }, [enter]);
 
@@ -156,13 +181,18 @@ export const TeacherProvider = ({ children }) => {
       login: async (login, password) => enter(await sync.loginTeacher(login, password)),
       googleLogin: db.startGoogleLogin,
       askAccess: async () => {
-        await db.askTeacher(gate.role);
+        await db.askTeacher();
         await check();
       },
+      rename: async (name) => {
+        const displayName = await db.setDisplayName(name);
+        enter({ ...teacher, displayName });
+      },
+      admin, refreshAdmin,
       classes, archived, messaging, classError, loadingClasses, refreshClasses,
       devoirs, devoirsError, refreshDevoirs,
     }),
-    [teacher, gate, check, logout, enter, classes, archived, messaging, classError, loadingClasses, refreshClasses, devoirs, devoirsError, refreshDevoirs]
+    [teacher, gate, check, logout, enter, admin, refreshAdmin, classes, archived, messaging, classError, loadingClasses, refreshClasses, devoirs, devoirsError, refreshDevoirs]
   );
 
   return <TeacherContext.Provider value={value}>{children}</TeacherContext.Provider>;

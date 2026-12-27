@@ -5,6 +5,7 @@ import { useTeacher } from '../../context/TeacherContext';
 import { LEVELS, LYCEE, SERIES, SUBJECTS } from '../../lib/devoirs';
 import { createClass, editClass } from '../../lib/classes';
 import * as sync from '../../lib/classSync';
+import { human } from '../../lib/errors';
 
 // L'école revient d'une classe à l'autre : on ne la retape pas.
 const SCHOOL_KEY = 'jokko-school';
@@ -15,7 +16,6 @@ const lastSchool = () => {
     return '';
   }
 };
-import { human } from '../../lib/errors';
 
 const ClassSheet = ({ klass, onClose, onSaved }) => {
   const { teacher, refreshClasses } = useTeacher();

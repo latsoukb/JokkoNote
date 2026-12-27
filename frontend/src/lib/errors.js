@@ -11,6 +11,9 @@ const CODES = {
   request_not_found: 'Cette demande a déjà été traitée.',
   bad_mark: 'La note dépasse le barème.',
   not_allowed: 'Tu n’as pas accès à ce devoir.',
+  request_gone: 'Cette demande a été retirée.',
+  invalid_name: 'Choisis un nom de 2 à 40 caractères, sans adresse e-mail.',
+  rate_limited: 'Beaucoup de changements aujourd’hui : réessaie demain.',
   role_changed_elsewhere: 'Ton rôle a changé sur un autre appareil. Recharge la page.',
 };
 
