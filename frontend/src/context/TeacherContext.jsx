@@ -10,7 +10,7 @@ import {
   buildCommPayload,
   clearAuthToken,
   createClass,
-  deleteClassApi,
+  setClassArchivedApi,
   deleteCommunication,
   enrollStudent,
   fetchClassDetails,
@@ -25,7 +25,8 @@ import {
   setAuthToken,
 } from '../lib/classSync';
 import {
-  deleteSeniaClass,
+  archiveSeniaClass,
+  restoreSeniaClass,
   endGoogleSession,
   finishGoogleLogin,
   freshGoogleSession,
@@ -46,6 +47,7 @@ export const TeacherProvider = ({ children }) => {
     }
   });
   const [classes, setClasses] = useState([]);
+  const [archivedClasses, setArchivedClasses] = useState([]);
   const [activeClassId, setActiveClassId] = useState('');
   const [classData, setClassData] = useState({ students: [], communications: [], name: '' });
   const [loadingClass, setLoadingClass] = useState(false);
@@ -91,10 +93,12 @@ export const TeacherProvider = ({ children }) => {
   const loadClasses = useCallback(async () => {
     if (!teacher?.id || !isSyncConfigured()) {
       setClasses([]);
+      setArchivedClasses([]);
       return;
     }
-    const list = await fetchTeacherClasses(teacher.id);
+    const { classes: list, archived } = await fetchTeacherClasses(teacher.id);
     setClasses(list);
+    setArchivedClasses(archived);
     setActiveClassId((prev) => {
       if (prev && list.some((c) => c.id === prev)) return prev;
       return list[0]?.id || '';
@@ -103,7 +107,10 @@ export const TeacherProvider = ({ children }) => {
 
   useEffect(() => {
     if (teacher) loadClasses();
-    else setClasses([]);
+    else {
+      setClasses([]);
+      setArchivedClasses([]);
+    }
   }, [teacher, loadClasses]);
 
   const register = useCallback(
@@ -129,6 +136,7 @@ export const TeacherProvider = ({ children }) => {
     endGoogleSession();
     persistTeacher(null);
     setClasses([]);
+    setArchivedClasses([]);
     setActiveClassId('');
     setClassData({ students: [], communications: [], name: '' });
   }, [persistTeacher]);
@@ -154,7 +162,8 @@ export const TeacherProvider = ({ children }) => {
   }, [activeClassId]);
 
   useEffect(() => {
-    if (teacher && activeClassId) refreshClass();
+    // Sans classe active (la dernière vient d'être archivée), refreshClass vide l'écran.
+    if (teacher) refreshClass();
   }, [teacher, activeClassId, refreshClass]);
 
   const addClass = useCallback(
@@ -178,16 +187,24 @@ export const TeacherProvider = ({ children }) => {
     [teacher, activeClassId, loadClasses, refreshClass],
   );
 
-  const removeClass = useCallback(
-    async (classId) => {
+  // Les deux côtés (SeNote puis messages) ; si le second échoue, le premier est remis comme avant.
+  const setArchived = useCallback(
+    async (classId, archive) => {
       if (!teacher) throw new Error('Non connecté');
-      await deleteClassApi(classId, teacher.id);
-      // Les élèves rattachés retrouvent le choix de leur niveau.
-      if (teacher.google) await deleteSeniaClass(classId).catch(() => {});
+      const [senia, undo] = archive ? [archiveSeniaClass, restoreSeniaClass] : [restoreSeniaClass, archiveSeniaClass];
+      if (teacher.google) await senia(classId);
+      try {
+        await setClassArchivedApi(classId, archive ? 'archive' : 'restore');
+      } catch (e) {
+        if (teacher.google) await undo(classId).catch(() => {});
+        throw e;
+      }
       await loadClasses();
     },
     [teacher, loadClasses],
   );
+  const archiveClass = useCallback((classId) => setArchived(classId, true), [setArchived]);
+  const restoreClass = useCallback((classId) => setArchived(classId, false), [setArchived]);
 
   const enroll = useCallback(
     async (deviceId, displayName) => {
@@ -258,7 +275,9 @@ export const TeacherProvider = ({ children }) => {
       removeStudent: unenroll,
       addClass,
       editClass,
-      removeClass,
+      archiveClass,
+      restoreClass,
+      archivedClasses,
       removeCommunication,
       loadClasses,
       syncConfigured: isSyncConfigured(),
@@ -280,7 +299,9 @@ export const TeacherProvider = ({ children }) => {
       unenroll,
       addClass,
       editClass,
-      removeClass,
+      archiveClass,
+      restoreClass,
+      archivedClasses,
       removeCommunication,
       loadClasses,
     ],

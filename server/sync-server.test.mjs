@@ -69,6 +69,8 @@ const teacherRoutes = (teacherId) => [
   ['GET', '/classes/CLS-A'],
   ['PATCH', '/classes/CLS-A', { name: 'volée' }],
   ['DELETE', '/classes/CLS-A'],
+  ['POST', '/classes/CLS-A/archive'],
+  ['POST', '/classes/CLS-A/restore'],
   ['POST', '/classes/CLS-A/students', { deviceId: 'dev-AAAAAAAA', displayName: 'x' }],
   ['DELETE', '/classes/CLS-A/students/dev-AAAAAAAA'],
   ['GET', '/classes/CLS-A/communications'],
@@ -116,4 +118,26 @@ test('un identifiant de tablette tronqué ne lit pas les messages des autres', a
   assert.equal((await api('GET', '/students/dev-ABCD1234-5678/inbox')).data.enrolled, true);
   assert.equal((await api('GET', '/students/dev-ABCD1234/inbox')).data.enrolled, true);
   assert.equal((await api('GET', '/students/dev-A/inbox')).data.enrolled, false);
+});
+
+test('supprimer une classe l’archive : messages et élèves gardés, puis restaurés', async () => {
+  await api('POST', '/classes', 'prof', { classId: 'CLS-Z', name: '4e Z' });
+  await api('POST', '/classes/CLS-Z/students', 'prof', { deviceId: 'dev-ZZZZ9999-0000', displayName: 'Modou' });
+  const sent = (await api('POST', '/classes/CLS-Z/communications', 'prof', { title: 'Sortie' })).data;
+  const titles = async () => (await api('GET', '/students/dev-ZZZZ9999-0000/inbox')).data.communications.map((c) => c.title);
+
+  for (const [method, url] of [['DELETE', '/classes/CLS-Z'], ['POST', '/classes/CLS-Z/archive']]) {
+    assert.equal((await api(method, url, 'prof')).status, 200);
+  }
+  const listed = (await api('GET', '/teachers/sb-u-prof/classes', 'prof')).data;
+  assert.equal(listed.classes.some((c) => c.id === 'CLS-Z'), false);
+  assert.deepEqual(listed.archived.map((c) => [c.id, c.studentCount]), [['CLS-Z', 1]]);
+  assert.deepEqual(await titles(), []);
+  assert.equal((await api('GET', `/classes/CLS-Z/communications/${sent.id}`)).status, 404);
+  assert.equal((await api('POST', '/classes/CLS-Z/communications', 'prof', { title: 'x' })).status, 409);
+  assert.equal((await api('POST', '/classes', 'prof', { classId: 'CLS-Z' })).status, 409);
+  assert.equal((await api('POST', '/classes/CLS-Z/restore', 'collegue')).status, 403);
+
+  assert.equal((await api('POST', '/classes/CLS-Z/restore', 'prof')).status, 200);
+  assert.deepEqual(await titles(), ['Sortie']);
 });

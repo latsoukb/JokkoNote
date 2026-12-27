@@ -2,7 +2,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import {
-  deleteClass,
   emptyClass,
   listClassIds,
   readClass,
@@ -21,7 +20,7 @@ import {
 } from './teachers.mjs';
 import { REFUSALS, senoteAccount } from './senote.mjs';
 
-const SERVER_VERSION = 4;
+const SERVER_VERSION = 5;
 
 // Inscription ouverte uniquement si JOKKO_ALLOW_REGISTER=true (creation du 1er compte).
 const ALLOW_REGISTER = process.env.JOKKO_ALLOW_REGISTER === 'true';
@@ -107,12 +106,16 @@ const requireTeacher = async (req, res) => {
   return null;
 };
 
-// 403 si la classe n'appartient pas au prof connecte.
-const requireClassOwner = async (req, res, classId, teacherId) => {
+// 403 si la classe n'appartient pas au prof connecte, 409 si elle est archivee (sauf archiver et restaurer).
+const requireClassOwner = async (req, res, classId, teacherId, { archived = false } = {}) => {
   const store = await readClass(classId);
   // Proprietaire exact : une classe inconnue ou sans proprietaire n'est a personne.
   if (store.teacherId !== teacherId) {
     send(req, res, 403, { error: 'Non autorisé' });
+    return null;
+  }
+  if (store.archivedAt && !archived) {
+    send(req, res, 409, { error: 'Classe archivée : restaurez-la d’abord.' });
     return null;
   }
   return store;
@@ -185,7 +188,7 @@ const findClassesForDevice = async (deviceId) => {
   const ids = await listClassIds();
   for (const id of ids) {
     const store = await readClass(id);
-    if (store.students?.some((s) => deviceIdsMatch(deviceId, s.deviceId))) {
+    if (!store.archivedAt && store.students?.some((s) => deviceIdsMatch(deviceId, s.deviceId))) {
       matches.push(store.classId);
     }
   }
@@ -287,18 +290,20 @@ const server = http.createServer(async (req, res) => {
       }
       const ids = await listClassIds();
       const classes = [];
+      const archived = [];
       for (const id of ids) {
         const store = await readClass(id);
         if (store.teacherId === teacherId) {
-          classes.push({
+          (store.archivedAt ? archived : classes).push({
             id: store.classId,
             name: store.name || store.classId,
             studentCount: store.students?.length || 0,
+            ...(store.archivedAt ? { archivedAt: store.archivedAt } : {}),
           });
         }
       }
-      classes.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-      send(req, res, 200, { classes });
+      for (const list of [classes, archived]) list.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+      send(req, res, 200, { classes, archived });
       return;
     }
 
@@ -353,13 +358,20 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (parts[0] === 'classes' && parts.length === 2 && req.method === 'DELETE') {
+    // Une classe ne s'efface jamais : elle s'archive (messages et inscrits gardés) puis se restaure.
+    // DELETE reste accepté pour les pages JokkoNote déjà ouvertes : il archive aussi.
+    const archiving =
+      parts[0] === 'classes' &&
+      ((parts.length === 2 && req.method === 'DELETE') ||
+        (parts.length === 3 && parts[2] === 'archive' && req.method === 'POST'));
+    if (archiving || (parts[0] === 'classes' && parts.length === 3 && parts[2] === 'restore' && req.method === 'POST')) {
       const sessionTeacherId = await requireTeacher(req, res);
       if (!sessionTeacherId) return;
       const classId = decodeURIComponent(parts[1]);
-      const store = await requireClassOwner(req, res, classId, sessionTeacherId);
+      const store = await requireClassOwner(req, res, classId, sessionTeacherId, { archived: true });
       if (!store) return;
-      await deleteClass(classId);
+      store.archivedAt = archiving ? store.archivedAt || Date.now() : null;
+      await writeClass(classId, store);
       send(req, res, 200, { ok: true });
       return;
     }
@@ -437,7 +449,7 @@ const server = http.createServer(async (req, res) => {
       const classId = decodeURIComponent(parts[1]);
       const commId = decodeURIComponent(parts[3]);
       const store = await readClass(classId);
-      const comm = store.communications.find((c) => c.id === commId);
+      const comm = store.archivedAt ? null : store.communications.find((c) => c.id === commId);
       if (!comm) {
         send(req, res, 404, { error: 'Message introuvable' });
         return;

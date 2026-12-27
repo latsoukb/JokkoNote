@@ -89,4 +89,6 @@ export const teacherClasses = () => rpc('teacher_classes');
 export const saveSeniaClass = ({ syncId, name, level, series }) =>
   rpc('teacher_save_class', { p_sync_id: syncId, p_name: name, p_level: level || null, p_series: series || null });
 export const removeSeniaMember = (classUuid, userId) => rpc('teacher_remove_member', { p_class: classUuid, p_user: userId });
-export const deleteSeniaClass = (syncId) => rpc('teacher_delete_class', { p_sync_id: syncId });
+/** « teacher_delete_class » archive : élèves, devoirs, copies et notes sont gardés. */
+export const archiveSeniaClass = (syncId) => rpc('teacher_delete_class', { p_sync_id: syncId });
+export const restoreSeniaClass = (syncId) => rpc('teacher_restore_class', { p_sync_id: syncId });

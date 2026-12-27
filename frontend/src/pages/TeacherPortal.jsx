@@ -59,7 +59,9 @@ const TeacherPortal = () => {
     removeStudent,
     addClass,
     editClass,
-    removeClass,
+    archiveClass,
+    restoreClass,
+    archivedClasses,
     removeCommunication,
   } = useTeacher();
   const { theme, toggleTheme } = useTheme();
@@ -78,6 +80,8 @@ const TeacherPortal = () => {
   const [editClassName, setEditClassName] = useState('');
   const [classDialogOpen, setClassDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const fileRef = useRef(null);
 
   const activeClass = classes.find((c) => c.id === activeClassId);
@@ -363,23 +367,83 @@ const TeacherPortal = () => {
                   </div>
                 </JokkoDialog>
               </Dialog>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1 text-red-600"
-                onClick={async () => {
-                  if (!window.confirm(`Supprimer la classe ${activeClassId} ?`)) return;
-                  try {
-                    await removeClass(activeClassId);
-                    toast.success('Classe supprimée');
-                  } catch (err) {
-                    toast.error(err.message || 'Erreur');
+              <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1 text-red-600">
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Supprimer
+                  </Button>
+                </DialogTrigger>
+                <JokkoDialog
+                  icon={Trash2}
+                  title={`Supprimer la classe « ${activeClass?.name || activeClassId} » ?`}
+                  description="La classe est archivée, rien n’est effacé."
+                  footer={
+                    <>
+                      <DialogClose asChild>
+                        <Button type="button" variant="ghost" className={JOKKO.btnGhost}>
+                          Annuler
+                        </Button>
+                      </DialogClose>
+                      <Button
+                        type="button"
+                        className={JOKKO.btnPrimary}
+                        disabled={archiving}
+                        onClick={async () => {
+                          setArchiving(true);
+                          try {
+                            await archiveClass(activeClassId);
+                            setDeleteDialogOpen(false);
+                            toast.success('Classe archivée : restaurable ci-dessous');
+                          } catch (err) {
+                            toast.error(err.message || 'Erreur');
+                          } finally {
+                            setArchiving(false);
+                          }
+                        }}
+                      >
+                        Supprimer la classe
+                      </Button>
+                    </>
                   }
-                }}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Supprimer
-              </Button>
+                >
+                  <ul className="list-disc space-y-1 pl-5 text-sm">
+                    <li>Elle disparaît de tes classes : plus de messages, de devoirs ni de remises.</li>
+                    <li>Les élèves, messages, devoirs, copies et notes sont conservés.</li>
+                    <li>Tu peux la restaurer à tout moment dans « Classes archivées ».</li>
+                  </ul>
+                </JokkoDialog>
+              </Dialog>
+            </div>
+          )}
+          {archivedClasses.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+              <h3 className="text-sm font-medium">Classes archivées</h3>
+              <ul className="space-y-2">
+                {archivedClasses.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 text-sm">
+                      <span className="block truncate">{c.name}</span>
+                      <span className={`text-xs ${JOKKO.muted}`}>{c.id}</span>
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await restoreClass(c.id);
+                          setActiveClassId(c.id);
+                          toast.success('Classe restaurée');
+                        } catch (err) {
+                          toast.error(err.message || 'Erreur');
+                        }
+                      }}
+                    >
+                      Restaurer
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </section>

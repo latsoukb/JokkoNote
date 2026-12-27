@@ -150,15 +150,16 @@ export const loginWithGoogle = async (accessToken) => {
   return data.teacher;
 };
 
+/** { classes, archived } */
 export const fetchTeacherClasses = async (teacherId) => {
   const base = syncBase();
-  if (!base) return [];
+  if (!base) return { classes: [], archived: [] };
   const res = await fetch(`${base}/teachers/${encodeURIComponent(teacherId)}/classes`, {
     headers: { ...authHeaders() },
   });
-  if (!res.ok) return [];
+  if (!res.ok) return { classes: [], archived: [] };
   const data = await res.json();
-  return data.classes || [];
+  return { classes: data.classes || [], archived: data.archived || [] };
 };
 
 export const createClass = async (teacherId, { classId, name }) => {
@@ -187,16 +188,16 @@ export const updateClass = async (classId, { name, teacherId }) => {
   return data.class;
 };
 
-export const deleteClassApi = async (classId, teacherId) => {
+/** `action` : « archive » ou « restore ». Un serveur pas encore à jour répond 404 : rien n'est effacé. */
+export const setClassArchivedApi = async (classId, action) => {
   const base = syncBase();
   if (!base) throw new Error('Sync non configuré');
-  const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ teacherId }),
+  const res = await fetch(`${base}/classes/${encodeURIComponent(classId)}/${action}`, {
+    method: 'POST',
+    headers: { ...authHeaders() },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Suppression impossible');
+  if (!res.ok) throw new Error(res.status === 404 ? 'Serveur pas encore à jour : réessayez dans quelques minutes.' : data.error || 'Impossible pour le moment');
   return data;
 };
 
