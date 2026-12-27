@@ -18,20 +18,21 @@ export const duration = (ms) => {
   return `${min} min`;
 };
 
-/** `tone` : gray, orange, red, green. */
+/** `tone` colore toute la carte, comme dans SeNote : white, yellow (3 jours), red (24 h), green (tout remis), grey (passé). */
 export const devoirState = (devoir, now) => {
-  if (devoir.removed) return { tone: 'gray', label: 'Supprimé' };
-  if (devoir.archived) return { tone: 'gray', label: 'Classe archivée' };
+  if (devoir.removed) return { tone: 'grey', label: 'Supprimé' };
+  if (devoir.archived) return { tone: 'grey', label: 'Classe archivée' };
+  if (devoir.members > 0 && devoir.submitted >= devoir.members) return { tone: 'green', label: 'Tout est remis' };
   const left = Date.parse(devoir.due_at) - now;
-  if (left <= 0) return { tone: 'gray', label: 'Date passée' };
-  return { tone: left <= DAY ? 'red' : left <= 3 * DAY ? 'orange' : 'green', label: `Reste ${duration(left)}` };
+  if (left <= 0) return { tone: 'grey', label: 'Date passée' };
+  return { tone: left <= DAY ? 'red' : left <= 3 * DAY ? 'yellow' : 'white', label: `Reste ${duration(left)}` };
 };
 
 export const copyState = (copy) => {
-  if (!copy.file_path) return { tone: 'gray', label: 'Pas remis' };
+  if (!copy.file_path) return { tone: 'grey', label: 'Pas remis' };
   if (copy.returned_at) return { tone: 'green', label: 'Renvoyée' };
-  if (copy.graded_at) return { tone: 'orange', label: 'Notée, à renvoyer' };
-  return copy.late ? { tone: 'red', label: 'Remise en retard' } : { tone: 'orange', label: 'À corriger' };
+  if (copy.graded_at) return { tone: 'yellow', label: 'Notée, à renvoyer' };
+  return copy.late ? { tone: 'red', label: 'Remise en retard' } : { tone: 'yellow', label: 'À corriger' };
 };
 
 export const toCorrect = (devoir) => (devoir.removed || devoir.archived ? 0 : Math.max(0, devoir.submitted - devoir.graded));

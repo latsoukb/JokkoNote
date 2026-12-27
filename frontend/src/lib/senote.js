@@ -113,6 +113,13 @@ export const classDetails = () => rpc('teacher_class_details');
 export const saveClass = ({ syncId, name, level, series }) =>
   rpc('teacher_save_class', { p_sync_id: syncId, p_name: name, p_level: level || null, p_series: series || null });
 export const removeMember = (classUuid, userId) => rpc('teacher_remove_member', { p_class: classUuid, p_user: userId });
+/** Demande d'adhésion : acceptée ou refusée. Sans acceptation, l'élève n'est pas dans la classe. */
+export const decideJoin = (classUuid, userId, accept) =>
+  rpc('teacher_decide_join', { p_class: classUuid, p_user: userId, p_accept: accept });
+/* Notifications du bureau */
+export const savePush = (endpoint, p256dh, auth) =>
+  rpc('save_jokko_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth });
+export const removePush = (endpoint) => rpc('remove_push_subscription', { p_endpoint: endpoint });
 /** « teacher_delete_class » archive : élèves, devoirs, copies et notes sont gardés. */
 export const archiveClass = (syncId) => rpc('teacher_delete_class', { p_sync_id: syncId });
 export const restoreClass = (syncId) => rpc('teacher_restore_class', { p_sync_id: syncId });

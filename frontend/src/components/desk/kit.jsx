@@ -54,15 +54,15 @@ export const Group = ({ title, action, empty, footer, children }) => (
   </section>
 );
 
-export const Row = ({ title, detail, onClick, selected, children }) => {
+export const Row = ({ title, detail, onClick, selected, tone, children }) => {
   const text = (
     <span className="min-w-0 flex-1 basis-40">
       <span className="block break-words font-medium">{title}</span>
-      {detail ? <span className={cn('block break-words text-[13px]', selected ? 'text-white' : 'text-label-2')}>{detail}</span> : null}
+      {detail ? <span className={cn('block break-words text-[13px]', selected ? 'text-white' : tone ? '' : 'text-label-2')}>{detail}</span> : null}
     </span>
   );
   return (
-    <li className={cn(selected && 'bg-accent text-white')}>
+    <li data-tone={tone} className={cn(tone && TONES[tone], selected && 'bg-accent text-white')}>
       {onClick ? (
         <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none active:bg-fill/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent">
           {text}
@@ -78,14 +78,24 @@ export const Row = ({ title, detail, onClick, selected, children }) => {
   );
 };
 
-const TONES = {
-  gray: 'bg-fill/15 text-label',
-  orange: 'bg-amber-200 text-amber-950 dark:bg-amber-400/25 dark:text-amber-200',
-  red: 'bg-red-600 text-white',
-  green: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-200',
+/** Carte entière colorée selon l'état (mêmes couleurs que SeNote), lisible en clair comme en sombre. */
+export const TONES = {
+  white: 'bg-surface text-label',
+  yellow: 'bg-amber-200 text-amber-950 dark:bg-amber-300',
+  red: 'bg-red-700 text-white dark:bg-red-800',
+  green: 'bg-emerald-700 text-white dark:bg-emerald-800',
+  grey: 'bg-slate-300 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
 };
-export const Badge = ({ state }) => (
-  <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums', TONES[state.tone])}>{state.label}</span>
+// Un état dans une ligne neutre : un mot en couleur, jamais une pastille.
+const WORDS = {
+  grey: 'text-label-2',
+  yellow: 'text-amber-800 dark:text-amber-300',
+  red: 'text-red-700 dark:text-red-400',
+  green: 'text-emerald-800 dark:text-emerald-400',
+  white: 'text-label',
+};
+export const State = ({ state }) => (
+  <span className={cn('shrink-0 text-[13px] font-semibold tabular-nums', WORDS[state.tone])}>{state.label}</span>
 );
 
 export const Segmented = ({ label, value, onChange, items }) => (

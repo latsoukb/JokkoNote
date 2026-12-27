@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Eraser, Hand, PenLine, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge, Button, Field, IconButton, Note, Sheet } from './kit';
+import { Button, Field, IconButton, Note, Sheet, State } from './kit';
 import SeniaHelp from './SeniaHelp';
 import { useTeacher } from '../../context/TeacherContext';
 import * as db from '../../lib/senote';
@@ -205,7 +205,7 @@ const Correction = ({ devoir, studentId, onClose }) => {
           <h1 className="truncate font-semibold">{copy?.name || 'Copie'}</h1>
           <p className="truncate text-[12px] text-label-2">{devoir.title}{copy ? ` · remise ${formatDate(copy.submitted_at)}${copy.late ? ', en retard' : ''}` : ''}</p>
         </div>
-        {copy ? <Badge state={copyState(copy)} /> : null}
+        {copy ? <State state={copyState(copy)} /> : null}
         <div role="toolbar" aria-label="Outils" className="ml-auto flex items-center">
           <IconButton icon={Hand} label="Faire défiler" aria-pressed={tool === 'hand'} onClick={() => setTool('hand')} />
           <IconButton icon={PenLine} label="Stylo rouge" aria-pressed={tool === 'pen'} onClick={() => setTool('pen')} />

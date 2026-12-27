@@ -6,7 +6,7 @@ import * as db from './senote';
 import * as sync from './classSync';
 
 const fromDb = (c) => ({
-  id: c.sync_id, uuid: c.id, name: c.name, level: c.level, series: c.series, members: c.members,
+  id: c.sync_id, uuid: c.id, name: c.name, level: c.level, series: c.series, members: c.members, requests: c.requests || [],
   // Classe récente : un seul code, montré avec ses tirets. Ancienne : son code élève d'origine.
   joinCode: c.join_code === c.sync_id.replace(/-/g, '') ? c.sync_id : c.join_code,
 });

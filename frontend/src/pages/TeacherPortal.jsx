@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Bell, BellRing } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, GraduationCap, LogOut, Moon, Plus, Sun } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,6 +14,7 @@ import { useTeacher } from '../context/TeacherContext';
 import { useTheme } from '../context/ThemeContext';
 import { levelLabel, toCorrect } from '../lib/devoirs';
 import { setArchived } from '../lib/classes';
+import { disablePush, enablePush, pushState } from '../lib/push';
 import * as sync from '../lib/classSync';
 import { human } from '../lib/errors';
 
@@ -22,6 +24,25 @@ const TeacherPortal = () => {
   const { theme, toggleTheme } = useTheme();
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState(null); // 'new' | 'edit' | 'archive'
+  const [push, setPush] = useState(pushState);
+
+  const togglePush = async () => {
+    if (push === 'install') return toast('Sur iPhone et iPad : Partager, « Sur l’écran d’accueil », puis active ici les notifications.');
+    if (push === 'denied') return toast('Les notifications sont bloquées dans les réglages du navigateur.');
+    try {
+      if (push === 'on') {
+        await disablePush();
+        setPush(pushState());
+        return toast.success('Notifications coupées sur cet appareil');
+      }
+      const next = await enablePush();
+      setPush(next);
+      if (next === 'on') toast.success('Notifications activées', { description: 'Demandes d’adhésion et copies remises.' });
+    } catch (e) {
+      toast.error(human(e, 'Les notifications n’ont pas pu être activées.'));
+    }
+    return undefined;
+  };
 
   const klass = classes.find((c) => c.id === params.get('classe')) || null;
   const tab = teacher.google ? params.get('onglet') || 'devoirs' : 'messages';
@@ -69,6 +90,14 @@ const TeacherPortal = () => {
           <Logo size="sm" />
           <p className="truncate text-[12px] text-label-2">{teacher.displayName}</p>
         </div>
+        {teacher.google && push !== 'unsupported' ? (
+          <IconButton
+            icon={push === 'on' ? BellRing : Bell}
+            label={push === 'on' ? 'Couper les notifications' : 'Activer les notifications'}
+            aria-pressed={push === 'on'}
+            onClick={togglePush}
+          />
+        ) : null}
         <IconButton icon={theme === 'dark' ? Sun : Moon} label="Changer de thème" onClick={toggleTheme} />
         <IconButton icon={LogOut} label="Se déconnecter" onClick={logout} />
       </header>
@@ -85,12 +114,15 @@ const TeacherPortal = () => {
               <Row
                 key={c.id}
                 title={c.name}
-                detail={teacher.google ? `${levelLabel(c.level, c.series)} · ${c.members.length} élève${c.members.length > 1 ? 's' : ''}` : c.id}
+                detail={teacher.google ? [
+                  levelLabel(c.level, c.series),
+                  `${c.members.length} élève${c.members.length > 1 ? 's' : ''}`,
+                  c.requests.length ? `${c.requests.length} demande${c.requests.length > 1 ? 's' : ''}` : null,
+                  waiting(c) ? `${waiting(c)} à corriger` : null,
+                ].filter(Boolean).join(' · ') : c.id}
                 selected={klass?.id === c.id}
                 onClick={() => open(c.id)}
-              >
-                {waiting(c) ? <span className="rounded-full bg-red-600 px-2 py-0.5 text-[12px] font-bold text-white" aria-label={`${waiting(c)} à corriger`}>{waiting(c)}</span> : null}
-              </Row>
+              />
             ))}
           </Group>
           {archived.length ? (
@@ -123,7 +155,7 @@ const TeacherPortal = () => {
                   label="Rubriques de la classe"
                   value={tab}
                   onChange={(t) => go({ classe: klass.id, onglet: t })}
-                  items={[['devoirs', 'Devoirs', waiting(klass)], ['eleves', 'Élèves', klass.members.length], ['messages', 'Messages']]}
+                  items={[['devoirs', 'Devoirs', waiting(klass)], ['eleves', klass.requests.length ? `Élèves · ${klass.requests.length} demande${klass.requests.length > 1 ? 's' : ''}` : 'Élèves', klass.requests.length ? 0 : klass.members.length], ['messages', 'Messages']]}
                 />
               ) : null}
               {tab === 'devoirs' ? (

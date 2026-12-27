@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge, Button, Confirm, Field, Group, Note, Row, Sheet } from './kit';
+import { Button, Confirm, Field, Group, Note, Row, Sheet, State, TONES } from './kit';
 import { useTeacher } from '../../context/TeacherContext';
 import * as db from '../../lib/senote';
 import { copyState, devoirState, formatDate, formatMark, localInput, schoolYear, schoolYearLabel, toCorrect } from '../../lib/devoirs';
@@ -123,14 +123,12 @@ const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
   return (
     <>
       <Button variant="plain" className="-ml-3 mb-1" onClick={onBack}><ChevronLeft size={18} aria-hidden="true" /> Tous les devoirs</Button>
-      <div className="mb-4 rounded-2xl bg-surface p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="min-w-0 break-words text-[20px] font-bold">{devoir.title}</h2>
-          <Badge state={devoirState(devoir, now)} />
-        </div>
-        <p className="text-[14px] text-label-2">À rendre le {formatDate(devoir.due_at)} · noté sur {devoir.max_mark}</p>
+      <div data-tone={devoirState(devoir, now).tone} className={`mb-4 rounded-2xl p-4 ${TONES[devoirState(devoir, now).tone]}`}>
+        <h2 className="break-words text-[20px] font-bold">{devoir.title}</h2>
+        <p className="font-semibold tabular-nums">{devoirState(devoir, now).label}</p>
+        <p className="text-[14px]">À rendre le {formatDate(devoir.due_at)} · noté sur {devoir.max_mark}</p>
         {devoir.instructions ? <p className="mt-2 whitespace-pre-wrap">{devoir.instructions}</p> : null}
-        {devoir.file_path ? <Button className="mt-3" onClick={openSujet}>Voir le sujet</Button> : null}
+        {devoir.file_path ? <Button className="mt-3 bg-surface text-label active:bg-surface" onClick={openSujet}>Voir le sujet</Button> : null}
       </div>
 
       {devoir.removed ? (
@@ -150,7 +148,7 @@ const DevoirDetail = ({ devoir, now, onBack, onCorrect, onChanged }) => {
             detail={c.file_path ? `${formatDate(c.submitted_at)}${c.late ? ' · en retard' : ''}${c.mark !== null ? ` · ${formatMark(c.mark, devoir.max_mark)}` : ''}` : 'Aucune copie'}
             onClick={c.file_path ? () => onCorrect(c.student_id) : undefined}
           >
-            <Badge state={copyState(c)} />
+            <State state={copyState(c)} />
             {c.file_path ? <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-2" /> : null}
           </Row>
         ))}
@@ -211,17 +209,20 @@ const DevoirsPanel = ({ klass, openId, onOpen, onCorrect }) => {
 
   const years = [...new Set([thisYear, ...all.map((d) => schoolYear(d.due_at))])].sort((a, b) => b - a);
   const inYear = all.filter((d) => schoolYear(d.due_at) === shown);
-  const card = (d) => (
-    <Row
-      key={d.id}
-      title={d.title}
-      detail={`${formatDate(d.due_at)} · ${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}${d.late ? ` · ${d.late} en retard` : ''}${toCorrect(d) ? ` · ${toCorrect(d)} à corriger` : ''}`}
-      onClick={() => onOpen(d.id)}
-    >
-      <Badge state={devoirState(d, now)} />
-      <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-2" />
-    </Row>
-  );
+  const card = (d) => {
+    const state = devoirState(d, now);
+    return (
+      <Row
+        key={d.id}
+        tone={state.tone}
+        title={d.title}
+        detail={`${state.label} · ${formatDate(d.due_at)} · ${d.submitted} / ${d.members} remise${d.submitted > 1 ? 's' : ''}${d.late ? ` · ${d.late} en retard` : ''}${toCorrect(d) ? ` · ${toCorrect(d)} à corriger` : ''}`}
+        onClick={() => onOpen(d.id)}
+      >
+        <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
+      </Row>
+    );
+  };
 
   return (
     <>

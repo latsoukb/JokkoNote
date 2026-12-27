@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as db from '../lib/senote';
 import * as sync from '../lib/classSync';
+import { disablePush, syncPush } from '../lib/push';
 import * as classesApi from '../lib/classes';
 import { human } from '../lib/errors';
 
@@ -83,7 +84,7 @@ export const TeacherProvider = ({ children }) => {
         setMessaging(next.messaging);
       } else {
         const next = await sync.fetchSyncClasses(teacher.id);
-        setClasses(next.classes.map((c) => ({ ...c, members: [] })));
+        setClasses(next.classes.map((c) => ({ ...c, members: [], requests: [] })));
         setArchived(next.archived);
         setMessaging(true);
       }
@@ -112,19 +113,34 @@ export const TeacherProvider = ({ children }) => {
     setLoadingClasses(true);
     refreshClasses();
     refreshDevoirs();
-    const again = () => document.visibilityState === 'visible' && refreshDevoirs();
+    // Demandes d'adhésion et remises : relues chaque minute, et dès qu'une notification arrive.
+    const again = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshDevoirs();
+      if (teacher.google) refreshClasses();
+    };
+    const onPush = ({ data }) => data?.type === 'jokko-refresh' && again();
+    navigator.serviceWorker?.addEventListener('message', onPush);
     const timer = setInterval(again, 60_000);
     document.addEventListener('visibilitychange', again);
     window.addEventListener('online', again);
     return () => {
       clearInterval(timer);
+      navigator.serviceWorker?.removeEventListener('message', onPush);
       document.removeEventListener('visibilitychange', again);
       window.removeEventListener('online', again);
     };
   }, [teacher, refreshClasses, refreshDevoirs]);
 
-  const logout = useCallback(() => {
+  // Le bureau ouvert redonne au serveur l'abonnement de cet appareil (il peut changer).
+  useEffect(() => {
+    if (teacher?.google) syncPush().catch(() => {});
+  }, [teacher?.google]);
+
+  const logout = useCallback(async () => {
     sync.setAuthToken('');
+    // Retiré avant de fermer la session : un appareil déconnecté ne reçoit plus les noms des élèves.
+    await disablePush().catch(() => {});
     db.endGoogleSession();
     enter(null);
     setGate({ status: 'out' });
