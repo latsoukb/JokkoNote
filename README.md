@@ -1,48 +1,21 @@
 # JokkoNote.
 
-Portail **professeur** — envoi de messages, PDF et images vers les classes.
+Le **bureau du professeur** : classes, devoirs, correction au stylo rouge, notes, et messages (texte, PDF, images)
+vers les tablettes. Les élèves travaillent et reçoivent dans **SeNote** (https://github.com/latsoukb/SeNote).
 
-Les élèves les reçoivent dans **SeNote** (repo séparé) via la messagerie « Réception ».
+Tout est dans le projet Supabase de SeNote ; il n'y a pas de serveur à part. SQL, fonctions et sécurité :
+`supabase/` dans le dépôt SeNote.
 
-## Couleurs
-
-Noir · blanc · orange (`#FF7700`) — identité JokkoNote uniquement.
-
-## Démarrage local
+## Démarrer en local
 
 ```bash
-# Terminal 1 — serveur sync (obligatoire pour prof ↔ élève)
-chmod +x scripts/*.sh
-./scripts/sync.sh
-
-# Terminal 2 — JokkoNote (prof)
-./scripts/dev.sh
+./scripts/dev.sh      # http://localhost:3001
 ```
 
-Ouvrir **http://localhost:3001** — crée ton compte prof (Inscription) puis connecte-toi.
+## Déployer
 
-Dans **SeNote** (autre repo), lancer avec :
+Un `git push` sur `main` publie https://latsoukb.github.io/JokkoNote/.
 
-```bash
-REACT_APP_JOKKO_SYNC_URL=http://localhost:8787 ./scripts/dev.sh
-```
+## Anciennes données (serveur Render)
 
-## Codes classe (démo)
-
-| Code | Classe |
-|------|--------|
-| `MATH-6A` | Mathématiques 6ème A |
-| `FR-5B` | Français 5ème B |
-
-Les élèves entrent le code dans SeNote → Réception.
-
-## Déploiement GitHub Pages
-
-1. Créer le repo `latsoukb/JokkoNote` sur GitHub
-2. `git push -u origin main`
-3. Activer Pages → source **GitHub Actions**
-4. Déployer le serveur sync sur Railway/Render (voir `SYNC.md`)
-
-## Repo lié
-
-- **SeNote** (élèves) : https://github.com/latsoukb/SeNote
+`node scripts/reprendre-anciens-messages.mjs` écrit un SQL de reprise : voir [DEPLOY.md](DEPLOY.md).

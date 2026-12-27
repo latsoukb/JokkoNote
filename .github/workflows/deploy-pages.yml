@@ -30,7 +30,6 @@ jobs:
         working-directory: frontend
         env:
           PUBLIC_URL: /JokkoNote
-          REACT_APP_JOKKO_SYNC_URL: ${{ secrets.REACT_APP_JOKKO_SYNC_URL }}
           CI: false
       - run: cp frontend/build/index.html frontend/build/404.html
       - uses: actions/upload-pages-artifact@v3

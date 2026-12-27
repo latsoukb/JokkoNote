@@ -1,9 +1,8 @@
 {
-  "name": "jokkonote-sync",
+  "name": "jokkonote",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server/sync-server.mjs",
-    "test": "node --test server/sync-server.test.mjs"
+    "test": "node --test scripts/reprendre-anciens-messages.test.mjs"
   }
 }

@@ -8,7 +8,7 @@ import { messagingRoom } from '../../lib/classes';
 import { formatDate } from '../../lib/devoirs';
 import { human } from '../../lib/errors';
 
-/** Messages et fichiers vers les tablettes inscrites (serveur de messagerie). */
+/** Messages et fichiers vers les tablettes inscrites (fonctions `jokko_*`). */
 const MessagesPanel = ({ klass }) => {
   const { teacher, refreshClasses } = useTeacher();
   const [room, setRoom] = useState(null);
@@ -154,7 +154,7 @@ const MessagesPanel = ({ klass }) => {
       {confirm ? (
         <Confirm
           title={confirm.message ? 'Supprimer ce message ?' : `Retirer la tablette de ${confirm.student.displayName} ?`}
-          description={confirm.message ? 'Il ne sera plus visible par les élèves. Cette action est définitive.' : 'Elle ne recevra plus les messages de la classe.'}
+          description={confirm.message ? 'Il ne sera plus visible par les élèves.' : 'Elle ne recevra plus les messages de la classe.'}
           label={confirm.message ? 'Supprimer' : 'Retirer'}
           destructive
           onClose={() => setConfirm(null)}

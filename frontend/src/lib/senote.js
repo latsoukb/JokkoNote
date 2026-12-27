@@ -4,8 +4,8 @@
  */
 import { fromServer, safeFetch, UserError } from './errors';
 
-const URL_BASE = 'https://yftgvqbqrflqcikmotcm.supabase.co';
-const ANON_KEY = 'sb_publishable_dxf6-BIHZCtdYbtbBOeQsA_Rx3hNzqu'; // publique par conception
+export const URL_BASE = 'https://yftgvqbqrflqcikmotcm.supabase.co';
+export const ANON_KEY = 'sb_publishable_dxf6-BIHZCtdYbtbBOeQsA_Rx3hNzqu'; // publique par conception
 const SESSION = 'jokko-google-session';
 const VERIFIER = 'jokko-google-verifier';
 const BUCKET = 'devoirs';
