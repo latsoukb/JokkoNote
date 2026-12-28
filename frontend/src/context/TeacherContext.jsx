@@ -53,8 +53,8 @@ export const TeacherProvider = ({ children }) => {
       sync.setAuthToken(session.access_token);
       const [me, school] = await Promise.all([db.myAccount(), mySchool()]);
       setAdmin(me.admin ? (me.requests || 0) + (school.requests || 0) : null);
+      const name = await db.displayName().catch(() => null);
       if (me.teacher === 'approved' || me.admin || school.status === 'approved') {
-        const name = await db.displayName().catch(() => null);
         enter({
           id: `sb-${me.user_id}`, displayName: name || session.name, email: session.email, photo: session.photo,
           google: true, approved: me.teacher === 'approved', pending: me.teacher === 'pending', school,
@@ -64,7 +64,7 @@ export const TeacherProvider = ({ children }) => {
       enter(null);
       const kind = me.teacher === 'pending' || (me.teacher === 'rejected' && school.status !== 'pending') ? 'teacher' : 'school';
       const status = kind === 'teacher' ? me.teacher : school.status === 'none' ? 'ask' : school.status;
-      setGate({ status, kind, school: school.school, both: me.teacher === 'pending' && school.status === 'pending', email: session.email, name: session.name, photo: session.photo });
+      setGate({ status, kind, school: school.school, both: me.teacher === 'pending' && school.status === 'pending', email: session.email, name: name || session.name, photo: session.photo });
     } catch (e) {
       if (e?.code !== 'session') setGate({ status: 'error', message: human(e) }); // sinon : écran de connexion, ci-dessous
     }

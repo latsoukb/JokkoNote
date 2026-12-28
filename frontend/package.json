@@ -72,7 +72,7 @@
   },
   "scripts": {
     "start": "craco start",
-    "build": "craco build",
+    "build": "GENERATE_SOURCEMAP=false craco build",
     "test": "craco test",
     "cap:sync": "npm run build && npx cap sync",
     "android:open": "npx cap open android",
