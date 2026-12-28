@@ -67,8 +67,8 @@ const AdminPage = () => {
               {data.asks.map((r) => (
                 <Row key={r.user_id} leading={<Avatar name={r.name} />} title={r.name} detail={`${r.school}, ${r.city} · ${r.email}${r.joins ? ' · rejoint une école déjà inscrite' : ''}`}>
                   <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-                    <Button variant="destructive" disabled={busy} onClick={() => act(() => ecole.decideSchool(r.user_id, false), 'Demande refusée')}>Refuser</Button>
-                    <Button variant="primary" disabled={busy} onClick={() => act(() => ecole.decideSchool(r.user_id, true), `${r.name} peut entrer`)}>Valider</Button>
+                    <Button variant="destructive" disabled={busy} onClick={() => act(() => ecole.decideSchool(r, false), 'Demande refusée')}>Refuser</Button>
+                    <Button variant="primary" disabled={busy} onClick={() => act(() => ecole.decideSchool(r, true), `${r.name} peut entrer`)}>Valider</Button>
                   </span>
                 </Row>
               ))}

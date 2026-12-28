@@ -13,6 +13,7 @@ const CODES = {
   'Could not find the function': 'Cette nouveauté n’est pas encore activée sur le serveur. Rien n’a été envoyé.',
   request_not_found: 'Cette demande a déjà été traitée.',
   not_a_school_admin: 'Ton accès à l’administration de l’école n’est pas validé.',
+  request_changed: 'Cette demande vient de changer. Relis-la avant de valider.',
   school_missing: 'Écris le nom de l’école.',
   group_missing: 'Écris le nom de la classe.',
   group_exists: 'Cette classe existe déjà.',

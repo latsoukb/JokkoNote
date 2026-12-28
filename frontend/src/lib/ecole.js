@@ -21,7 +21,8 @@ export const linkClass = (syncId, group) => rpc('teacher_link_class', { p_sync_i
 
 /* Administrateur de SeNote */
 export const adminSchools = () => rpc('admin_schools');
-export const decideSchool = (user, approve) => rpc('admin_decide_school', { p_user: user, p_approve: approve });
+/** L'accord porte sur l'école lue à l'écran : la base refuse si la demande a changé. */
+export const decideSchool = (r, approve) => rpc('admin_decide_school', { p_user: r.user_id, p_approve: approve, p_school: r.school, p_city: r.city, p_joins: r.joins || null });
 export const revokeSchool = (user) => rpc('admin_revoke_school', { p_user: user });
 export const newBatch = (label, quantity) => rpc('admin_new_batch', { p_label: label, p_quantity: quantity });
 export const revokeBatch = (id) => rpc('admin_revoke_batch', { p_batch: id });
