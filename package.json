@@ -1,8 +1,0 @@
-{
-  "name": "jokkonote",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test scripts/reprendre-anciens-messages.test.mjs"
-  }
-}
