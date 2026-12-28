@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import Avatar from '../components/Avatar';
-import { Button, Confirm, Group, Note, PageHead, Row, Segmented } from '../components/desk/kit';
+import { Button, Confirm, Field, Group, Note, PageHead, Row, Segmented, Sheet } from '../components/desk/kit';
 import { useTeacher } from '../context/TeacherContext';
 import { formatDate, levelLabel } from '../lib/devoirs';
 import Tablets from '../components/desk/Tablets';
@@ -19,11 +19,12 @@ const AdminPage = () => {
   const [tab, setTab] = useState('demandes');
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState(null);
+  const [freeing, setFreeing] = useState(null); // { id, name, reason }
 
   const load = useCallback(async () => {
     try {
-      const [overview, schools] = await Promise.all([db.adminOverview(), ecole.adminSchools()]);
-      setData({ ...overview, asks: schools.requests, schools: schools.schools, batches: schools.batches });
+      const [overview, schools, batches] = await Promise.all([db.adminOverview(), ecole.adminSchools(), ecole.adminTablets()]);
+      setData({ ...overview, asks: schools.requests, schools: schools.schools, batches });
       setError('');
     } catch (e) {
       setError(human(e));
@@ -115,10 +116,21 @@ const AdminPage = () => {
                 <Button variant="destructive" disabled={busy} onClick={() => setRevoking({ ...a, school: s.name })}>Retirer</Button>
               </Row>
             ))}
+            <Row title="Libérer ses tablettes aujourd’hui" detail="Secours : l’école ne répond pas, ou son horaire est faux.">
+              <Button disabled={busy} onClick={() => setFreeing({ id: s.id, name: s.name, reason: '' })}>Libérer</Button>
+            </Row>
           </Group>
         )) : <Group empty="Aucune école inscrite. Son administration fait sa demande dans JokooNote." />
       ) : null}
-      {data && tab === 'tablettes' ? <Tablets batches={data.batches} act={act} reload={load} /> : null}
+      {data && tab === 'tablettes' ? <Tablets batches={data.batches} reload={load} /> : null}
+      {freeing ? (
+        <Sheet title={`Libérer ${freeing.name} ?`} description="Toutes ses tablettes, jusqu’à minuit. L’école le voit dans son journal, avec le motif." onClose={() => setFreeing(null)}>
+          <form onSubmit={(e) => { e.preventDefault(); act(() => ecole.freeSchool(freeing.id, freeing.reason), 'Tablettes libérées aujourd’hui'); setFreeing(null); }}>
+            <Field label="Motif"><input className="field" value={freeing.reason} onChange={(e) => setFreeing({ ...freeing, reason: e.target.value })} maxLength={60} autoFocus /></Field>
+            <Button type="submit" variant="primary" className="w-full" disabled={freeing.reason.trim().length < 3}>Libérer</Button>
+          </form>
+        </Sheet>
+      ) : null}
       {revoking ? (
         <Confirm
           title={`Retirer l’accès de ${revoking.name} ?`}

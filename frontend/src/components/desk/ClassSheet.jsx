@@ -19,7 +19,8 @@ const lastSchool = () => {
 const schoolLabel = (s) => [s.name, s.city].filter(Boolean).join(', ');
 
 const ClassSheet = ({ klass, onClose, onSaved }) => {
-  const { schools, refreshClasses } = useTeacher();
+  const { schools: all, refreshClasses } = useTeacher();
+  const schools = all.filter((s) => s.status === 'approved'); // les autres : demande à faire, voir JoinSchool
   const [name, setName] = useState(klass?.name || '');
   const [school, setSchool] = useState(lastSchool);
   // École inscrite : on choisit sa vraie classe, l'horaire suit. Sinon, tout s'écrit à la main.

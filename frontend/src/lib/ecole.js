@@ -11,12 +11,17 @@ export const askSchool = (school, city) => rpc('ask_school_admin', { p_school: s
 export const schoolDesk = () => rpc('school_desk');
 export const saveGroup = (id, name, lessons) => rpc('school_save_group', { p_id: id, p_name: name, p_lessons: lessons });
 export const archiveGroup = (id) => rpc('school_archive_group', { p_id: id });
-export const addClosure = (from, to, label) => rpc('school_add_closure', { p_from: from, p_to: to, p_label: label });
+/** `group` : une seule classe (examen, sortie) ; vide : toute l'école. */
+export const addClosure = (from, to, label, group) => rpc('school_add_closure', { p_from: from, p_to: to, p_label: label, p_group: group || null });
 export const removeClosure = (id) => rpc('school_remove_closure', { p_id: id });
 export const detachClass = (id) => rpc('school_detach_class', { p_class: id });
+export const reattachClass = (id) => rpc('school_reattach_class', { p_class: id });
+export const decideSchoolTeacher = (user, approve) => rpc('school_decide_teacher', { p_user: user, p_approve: approve });
 
 /* Enseignant : relier sa classe à celle de l'école */
 export const teacherSchools = () => rpc('teacher_schools');
+/** L'école accepte ensuite, ou non. Renvoie pending, approved ou rejected. */
+export const joinSchool = (school) => rpc('teacher_join_school', { p_school: school });
 export const linkClass = (syncId, group) => rpc('teacher_link_class', { p_sync_id: syncId, p_group: group || null });
 
 /* Administrateur de SeNote */
@@ -24,9 +29,17 @@ export const adminSchools = () => rpc('admin_schools');
 /** L'accord porte sur l'école lue à l'écran : la base refuse si la demande a changé. */
 export const decideSchool = (r, approve) => rpc('admin_decide_school', { p_user: r.user_id, p_approve: approve, p_school: r.school, p_city: r.city, p_joins: r.joins || null });
 export const revokeSchool = (user) => rpc('admin_revoke_school', { p_user: user });
-export const newBatch = (label, quantity) => rpc('admin_new_batch', { p_label: label, p_quantity: quantity });
+export const freeSchool = (id, reason) => rpc('admin_free_school', { p_school: id, p_reason: reason });
+/** Tablettes (`supabase/tablettes.sql`) : le Premium est à la tablette, jamais au compte. Libellé exact, le même que dans SeNote. */
+export const TABLET_PREMIUM = 'Premium à vie sur cette tablette SeNote seulement';
+export const adminTablets = () => rpc('admin_tablets');
+export const tabletBatch = (id) => rpc('admin_tablet_batch', { p_batch: id });
+export const newTablets = (label, quantity, model, serials) => rpc('admin_new_tablets', { p_label: label, p_quantity: quantity, p_model: model, p_serials: serials });
 export const revokeBatch = (id) => rpc('admin_revoke_batch', { p_batch: id });
-export const releaseTablet = (device) => rpc('admin_release_tablet', { p_device: device });
+export const revokeTablet = (id) => rpc('admin_revoke_tablet', { p_right: id });
+export const replaceTablet = (id) => rpc('admin_replace_tablet', { p_right: id });
+export const restoreTablet = (id) => rpc('admin_restore_tablet', { p_right: id });
+export const freeTablet = (id, hours, reason) => rpc('admin_free_tablet', { p_right: id, p_hours: hours, p_reason: reason });
 export const grantLifetime = (email) => rpc('admin_grant_lifetime', { p_email: email });
 
 /* ── Horaire : calculs purs ── */
@@ -41,6 +54,8 @@ export const lockOf = (lessons, day) => {
   return list.length ? [list[0].start, list.reduce((m, l) => (l.end > m ? l.end : m), '')] : null;
 };
 
+const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
 /** Message si ces cours ne peuvent pas être enregistrés, sinon null. */
 export const lessonError = ({ days, start, end, subject }, others) => {
   if (!subject.trim()) return 'Écris la matière.';
@@ -48,6 +63,8 @@ export const lessonError = ({ days, start, end, subject }, others) => {
   if (!start || !end) return 'Choisis les heures de début et de fin.';
   if (end <= start) return 'La fin doit être après le début.';
   const clash = others.find((l) => days.includes(l.day) && l.start < end && start < l.end);
+  const span = days.map((d) => lockOf([...others, { day: d, start, end }], d)).find(([a, b]) => minutes(b) - minutes(a) > 14 * 60);
+  if (!clash && span) return `La journée irait de ${span[0]} à ${span[1]} : 14 heures au plus.`;
   return clash ? `${DAYS[clash.day - 1]}, il y a déjà ${clash.subject} de ${clash.start} à ${clash.end}.` : null;
 };
 
@@ -62,7 +79,7 @@ export const daysText = (days) => {
 const EXTRA = 'android.app.extra.PROVISIONING_';
 const APK = 'https://latsoukb.github.io/SeNote/SeNote-tablet.apk';
 /** Empreinte du certificat qui signe SeNote : Android refuse toute autre application à cette adresse. */
-export const SIGNATURE = 'CLzppo6s8it7ixqusF9KIEJ2ORrlOW54t1L4sfPN9G0';
+export const SIGNATURE = '9LD5Cpm51zwcEDXWmJmjMined1LmI_oXHzrjoc95cXA';
 
 /** Contenu du QR lu par une tablette neuve. Le Wi-Fi, facultatif, n'est jamais envoyé ni gardé : il n'est que dans le QR. */
 export const provisioning = (token, wifi = {}) => JSON.stringify({

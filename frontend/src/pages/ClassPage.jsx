@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Archive, ChevronLeft, Pencil } from 'lucide-react';
 import { Button, Note, PageHead, Segmented } from '../components/desk/kit';
 import DevoirsPanel from '../components/desk/DevoirsPanel';
+import JoinSchool from '../components/desk/JoinSchool';
 import MessagesPanel from '../components/desk/MessagesPanel';
 import StudentsPanel from '../components/desk/StudentsPanel';
 import { useTeacher } from '../context/TeacherContext';
@@ -10,6 +11,9 @@ import { levelLabel, toCorrect } from '../lib/devoirs';
 const ClassPage = ({ klass, tab, go, onEdit, onArchive }) => {
   const { messaging, devoirs, schools } = useTeacher();
   const official = schools.flatMap((s) => s.groups.map((g) => ({ ...g, school: s.name }))).find((g) => g.id === klass.groupId);
+  const [joining, setJoining] = useState(false);
+  const accepted = schools.some((s) => s.status === 'approved');
+  const asked = schools.find((s) => s.status === 'pending');
   const waiting = (devoirs?.list || []).filter((d) => d.class_id === klass.uuid).reduce((n, d) => n + toCorrect(d), 0);
   const shown = tab || 'devoirs';
   const requests = klass.requests.length;
@@ -21,7 +25,12 @@ const ClassPage = ({ klass, tab, go, onEdit, onArchive }) => {
         <Button onClick={onArchive}><Archive size={17} aria-hidden="true" /> Archiver</Button>
       </PageHead>
       {!messaging && shown !== 'messages' ? <Note>La messagerie est momentanément indisponible. Tes classes et tes devoirs fonctionnent normalement.</Note> : null}
-      {schools.length && !official ? <Note action={<Button onClick={onEdit}>Relier</Button>}>Relie cette classe à celle de ton école : ses élèves reçoivent alors l’emploi du temps.</Note> : null}
+      {!schools.length || official ? null : accepted ? (
+        <Note action={<Button onClick={onEdit}>Relier</Button>}>Relie cette classe à celle de ton école : ses élèves reçoivent alors l’emploi du temps.</Note>
+      ) : (
+        <Note action={<Button onClick={() => setJoining(true)}>{asked ? 'Voir' : 'Choisir'}</Button>}>{asked ? `${asked.name} n’a pas encore répondu à ta demande.` : 'Ton école est dans SeNote ? Demande-lui de t’accepter pour suivre son emploi du temps.'}</Note>
+      )}
+      {joining ? <JoinSchool onClose={() => setJoining(false)} /> : null}
         <Segmented
           label="Rubriques de la classe"
           value={shown}

@@ -105,16 +105,18 @@ const NameSheet = ({ group, onSave, onClose }) => {
   );
 };
 
-const ClosureSheet = ({ today, onSave, onClose }) => {
-  const [form, setForm] = useState({ from: today, to: today, label: '' });
+/** Vacances, examen, urgence. `urgent` : aujourd'hui seulement, motif obligatoire. */
+const ClosureSheet = ({ today, groups, urgent, onSave, onClose }) => {
+  const [form, setForm] = useState({ from: today, to: today, label: '', group: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (!form.from || !form.to || form.to < form.from) return setError('La fin doit être le même jour que le début, ou après.');
+    if (urgent && form.label.trim().length < 3) return setError('Écris un motif : il reste dans le journal.');
     setBusy(true);
     try {
-      await onSave(form.from, form.to, form.label);
+      await onSave(form.from, form.to, form.label, form.group);
       return onClose();
     } catch (err) {
       setError(human(err));
@@ -122,15 +124,21 @@ const ClosureSheet = ({ today, onSave, onClose }) => {
     }
   };
   return (
-    <Sheet title="Jours sans cours" description="Vacances, fête, grève : les tablettes de toute l’école restent libres." onClose={onClose}>
+    <Sheet title={urgent ? 'Libérer aujourd’hui' : 'Jours sans cours'} description={urgent ? 'Le blocage s’arrête jusqu’à minuit.' : 'Vacances, fête, examen : les tablettes restent libres ces jours-là.'} onClose={onClose}>
       <form onSubmit={submit}>
-        <div className="flex gap-3">
+        <Field label="Pour qui">
+          <select className="field" value={form.group} onChange={(e) => setForm({ ...form, group: e.target.value })}>
+            <option value="">Toute l’école</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        </Field>
+        {urgent ? null : <div className="flex gap-3">
           <Field label="Du" className="min-w-0 flex-1"><input type="date" className="field" min={today} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} /></Field>
           <Field label="Au" className="min-w-0 flex-1"><input type="date" className="field" min={form.from} value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
-        </div>
-        <Field label="Motif (facultatif)"><input className="field" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} maxLength={60} placeholder="Vacances de Pâques" /></Field>
+        </div>}
+        <Field label={urgent ? 'Motif, gardé dans le journal' : 'Motif (facultatif)'}><input className="field" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} maxLength={60} placeholder="Vacances de Pâques" /></Field>
         {error ? <p role="alert" className="mb-3 type-callout font-medium text-accent-text">{error}</p> : null}
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</Button>
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Enregistrement…' : urgent ? 'Libérer' : 'Enregistrer'}</Button>
       </form>
     </Sheet>
   );
@@ -169,10 +177,15 @@ const GroupView = ({ group, save, act, onBack }) => {
           );
         })}
       </div>
-      <Group title="Enseignants reliés" empty="Aucun. Chaque enseignant choisit cette classe quand il crée la sienne, ou par « Modifier »." footer="L’horaire arrive sur la tablette de l’élève dès qu’un de ces enseignants l’accepte dans sa classe.">
+      <Group title="Enseignants reliés" empty="Aucun. Accepte l’enseignant, puis il choisit cette classe dans la sienne." footer="L’horaire arrive sur la tablette de l’élève dès qu’un de ces enseignants l’accepte dans sa classe.">
         {group.classes.map((c) => (
           <Row key={c.id} title={c.teacher} detail={`${c.name} · ${many(c.members, 'élève')}`}>
             <Button variant="destructive" onClick={() => setSheet({ detach: c })}>Détacher</Button>
+          </Row>
+        ))}
+        {(group.detached || []).map((c) => (
+          <Row key={c.id} title={c.teacher} detail={`${c.name} · détachée`}>
+            <Button onClick={() => act(() => api.reattachClass(c.id), 'Classe rattachée')}>Rattacher</Button>
           </Row>
         ))}
       </Group>
@@ -191,7 +204,7 @@ const GroupView = ({ group, save, act, onBack }) => {
       {sheet?.detach ? (
         <Confirm
           title={`Détacher la classe de ${sheet.detach.teacher} ?`}
-          description="Ses élèves ne suivront plus cet horaire par cette classe. Rien d’autre ne change."
+          description="Ses élèves ne suivront plus cet horaire par cette classe. L’enseignant ne pourra pas la rattacher seul ; toi, si."
           label="Détacher"
           destructive
           onConfirm={() => act(() => api.detachClass(sheet.detach.id), 'Classe détachée')}
@@ -202,7 +215,62 @@ const GroupView = ({ group, save, act, onBack }) => {
   );
 };
 
-/** Bureau de l'administration d'une école : l'horaire de chaque classe et les jours sans cours. */
+/** Qui peut relier ses classes aux horaires. Refusé ou retiré, un enseignant ne revient que par l'école. */
+const TeachersPanel = ({ teachers, act }) => {
+  const [removing, setRemoving] = useState(null);
+  const of = (status) => teachers.filter((t) => t.status === status);
+  const decide = (t, ok, done) => act(() => api.decideSchoolTeacher(t.user_id, ok), done);
+  return (
+    <>
+      <Group title="Demandes" empty="Aucune demande. L’enseignant choisit ton école dans une de ses classes." footer="Accepte seulement quelqu’un qui enseigne ici : ses élèves suivront l’horaire de l’école.">
+        {of('pending').map((t) => (
+          <Row key={t.user_id} title={t.name} detail={t.email}>
+            <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+              <Button variant="destructive" onClick={() => decide(t, false, 'Demande refusée')}>Refuser</Button>
+              <Button variant="primary" onClick={() => decide(t, true, `${t.name} est accepté`)}>Accepter</Button>
+            </span>
+          </Row>
+        ))}
+      </Group>
+      <Group title="Acceptés" empty="Aucun enseignant accepté : aucun horaire ne descend sur les tablettes.">
+        {of('approved').map((t) => (
+          <Row key={t.user_id} title={t.name} detail={`${t.email} · ${many(t.classes, 'classe')} reliée${t.classes > 1 ? 's' : ''}`}>
+            <Button variant="destructive" onClick={() => setRemoving(t)}>Retirer</Button>
+          </Row>
+        ))}
+      </Group>
+      {of('rejected').length ? (
+        <Group title="Refusés ou retirés" footer="Ils ne peuvent pas redemander : toi seul peux les accepter.">
+          {of('rejected').map((t) => <Row key={t.user_id} title={t.name} detail={t.email}><Button onClick={() => decide(t, true, `${t.name} est accepté`)}>Accepter</Button></Row>)}
+        </Group>
+      ) : null}
+      {removing ? (
+        <Confirm
+          title={`Retirer ${removing.name} de l’école ?`}
+          description="Ses élèves ne suivent plus aucun horaire par ses classes. Ses classes, ses élèves et ses devoirs restent."
+          label="Retirer"
+          destructive
+          onConfirm={() => decide(removing, false, 'Enseignant retiré')}
+          onClose={() => setRemoving(null)}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const LOG = {
+  group_new: 'Classe créée', group_saved: 'Horaire enregistré', group_deleted: 'Classe supprimée', freed: 'Tablettes libérées', unfreed: 'Cours remis',
+  teacher_in: 'Enseignant accepté', teacher_out: 'Enseignant refusé ou retiré', class_out: 'Classe détachée', class_in: 'Classe rattachée',
+};
+const LogPanel = ({ log }) => (
+  <Group empty="Rien pour l’instant." footer="Les 50 dernières actions. Personne ne peut les effacer.">
+    {log.map((l) => (
+      <Row key={`${l.at}${l.action}${l.detail}`} title={LOG[l.action] || l.action} detail={[l.detail, l.by, new Date(l.at).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')} />
+    ))}
+  </Group>
+);
+
+/** Bureau de l'administration d'une école : horaires, jours sans cours, enseignants acceptés, journal. */
 const SchoolPage = ({ groupId, go }) => {
   const { pulse } = useTeacher();
   const [desk, setDesk] = useState(null);
@@ -251,7 +319,9 @@ const SchoolPage = ({ groupId, go }) => {
   if (group) return <>{failed}<GroupView key={group.id} group={group} save={save} act={act} onBack={() => go({ page: 'ecole' })} /></>;
 
   const today = todayIn(desk.timezone);
-  const free = desk.closures.find((c) => c.from <= today && c.to >= today);
+  const free = desk.closures.find((c) => !c.group && c.from <= today && c.to >= today);
+  const teachers = desk.teachers || [];
+  const asking = teachers.filter((t) => t.status === 'pending').length;
   const summary = (g) => {
     const days = api.DAYS.map((_, i) => i + 1).filter((d) => api.lockOf(g.lessons, d));
     return [days.length ? api.daysText(days) : 'Aucun cours : tablettes toujours libres', many(g.classes.length, 'enseignant'), many(g.students, 'élève')].join(' · ');
@@ -261,12 +331,13 @@ const SchoolPage = ({ groupId, go }) => {
       <PageHead title="Emploi du temps" detail={[desk.name, desk.city].filter(Boolean).join(', ')}>
         {tab === 'classes'
           ? desk.groups.length ? <Button variant="primary" onClick={() => setSheet('group')}><Plus size={18} aria-hidden="true" /> Nouvelle classe</Button> : null
-          : <Button variant="primary" onClick={() => setSheet('closure')}><Plus size={18} aria-hidden="true" /> Ajouter des jours</Button>}
+          : tab === 'jours' ? <Button variant="primary" onClick={() => setSheet('closure')}><Plus size={18} aria-hidden="true" /> Ajouter des jours</Button> : null}
       </PageHead>
       {failed}
       {free ? <Note>Pas de cours aujourd’hui{free.label ? ` : ${free.label}` : ''}. Les tablettes sont libres.</Note> : null}
-      <Segmented label="Emploi du temps" value={tab} onChange={setTab} items={[['classes', 'Classes', desk.groups.length], ['jours', 'Jours sans cours', desk.closures.length]]} />
-      {tab === 'classes' ? (
+      <Segmented label="Emploi du temps" value={tab} onChange={setTab} items={[['classes', 'Classes', desk.groups.length], ['jours', 'Jours sans cours', desk.closures.length], ['enseignants', asking ? `Enseignants · ${asking} demande${asking > 1 ? 's' : ''}` : 'Enseignants', asking ? 0 : teachers.length], ['journal', 'Journal']]} />
+      {asking && tab === 'classes' ? <Note action={<Button onClick={() => setTab('enseignants')}>Voir</Button>}>{many(asking, 'enseignant')} attend{asking > 1 ? 'ent' : ''} ta réponse.</Note> : null}
+      {tab === 'enseignants' ? <TeachersPanel teachers={teachers} act={act} /> : tab === 'journal' ? <LogPanel log={desk.log || []} /> : tab === 'classes' ? (
         desk.groups.length ? (
           <Group footer="Pendant les cours, la tablette n’ouvre que SeNote. Après le dernier cours, elle est libre.">
             {desk.groups.map((g) => (
@@ -284,14 +355,14 @@ const SchoolPage = ({ groupId, go }) => {
         <>
           <Group title="À venir" empty="Aucun jour sans cours prévu.">
             {desk.closures.map((c) => (
-              <Row key={c.id} title={c.label || 'Pas de cours'} detail={c.from === c.to ? day(c.from) : `${day(c.from)} – ${day(c.to)}`}>
+              <Row key={c.id} title={c.label || 'Pas de cours'} detail={[c.group_name || 'Toute l’école', c.from === c.to ? day(c.from) : `${day(c.from)} – ${day(c.to)}`].join(' · ')}>
                 <IconButton icon={Trash2} label="Supprimer ces jours" onClick={() => setSheet({ remove: c })} />
               </Row>
             ))}
           </Group>
           {free ? null : (
             <Group footer="Une tablette sans Internet garde l’horaire normal jusqu’à sa prochaine connexion.">
-              <Row leading={<CalendarOff size={20} aria-hidden="true" className="shrink-0 text-label-2" />} title="Libérer les tablettes aujourd’hui" detail="Cours annulés, sortie, urgence : toute l’école, jusqu’à minuit." onClick={() => setSheet({ today: true })}>
+              <Row leading={<CalendarOff size={20} aria-hidden="true" className="shrink-0 text-label-2" />} title="Libérer les tablettes aujourd’hui" detail="Cours annulés, examen, urgence : une classe ou toute l’école, jusqu’à minuit." onClick={() => setSheet({ today: true })}>
                 <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-label-2" />
               </Row>
             </Group>
@@ -299,9 +370,14 @@ const SchoolPage = ({ groupId, go }) => {
         </>
       )}
       {sheet === 'group' ? <NameSheet onSave={async (name) => go({ page: 'ecole', groupe: await save(null, name, []) })} onClose={() => setSheet(null)} /> : null}
-      {sheet === 'closure' ? <ClosureSheet today={today} onSave={async (from, to, label) => { await api.addClosure(from, to, label); await load(); toast.success('Jours ajoutés'); }} onClose={() => setSheet(null)} /> : null}
-      {sheet?.today ? (
-        <Confirm title="Libérer toutes les tablettes aujourd’hui ?" description="Le blocage s’arrête pour toute l’école, jusqu’à minuit." label="Libérer" onConfirm={() => act(() => api.addClosure(today, today, 'Journée libérée'), 'Tablettes libérées aujourd’hui')} onClose={() => setSheet(null)} />
+      {sheet === 'closure' || sheet?.today ? (
+        <ClosureSheet
+          today={today}
+          groups={desk.groups}
+          urgent={Boolean(sheet.today)}
+          onSave={async (from, to, label, group) => { await api.addClosure(from, to, label, group); await load(); toast.success(sheet.today ? 'Tablettes libérées aujourd’hui' : 'Jours ajoutés'); }}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
       {sheet?.remove ? (
         <Confirm title="Remettre les cours ces jours-là ?" description={sheet.remove.from <= today ? 'Le blocage reprend tout de suite s’il est l’heure des cours.' : undefined} label="Remettre" onConfirm={() => act(() => api.removeClosure(sheet.remove.id), 'Cours remis')} onClose={() => setSheet(null)} />

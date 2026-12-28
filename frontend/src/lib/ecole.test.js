@@ -1,4 +1,4 @@
-import { daysText, lessonError, lockOf, provisioning } from './ecole';
+import { SIGNATURE, TABLET_PREMIUM, daysText, lessonError, lockOf, provisioning } from './ecole';
 
 const L = (day, start, end, subject = 'Maths') => ({ day, start, end, subject, room: '' });
 
@@ -29,4 +29,16 @@ test('QR : SeNote signée, le lot, et le Wi-Fi seulement s’il est donné', () 
   expect(wifi['android.app.extra.PROVISIONING_WIFI_SSID']).toBe('École');
   expect(wifi['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE']).toBe('WPA');
   expect(JSON.parse(provisioning('j', { ssid: 'Libre' }))['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE']).toBe('NONE');
+});
+
+test('empreinte de la nouvelle clé dans le QR, jamais l’ancienne ; libellé exact du Premium', () => {
+  expect(atob(SIGNATURE.replace(/-/g, '+').replace(/_/g, '/')).split('').map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')).toBe('f4b0f90a99b9d73c1c1035d69899a33229de7752e623fa171f3ae3a1cf797170');
+  expect(TABLET_PREMIUM).toBe('Premium à vie sur cette tablette SeNote seulement');
+});
+
+test('journée trop longue : refusée avant l’envoi, pauses comprises', () => {
+  const form = { days: [1], start: '08:00', end: '23:59', subject: 'SVT' };
+  expect(lessonError(form, [])).toBe('La journée irait de 08:00 à 23:59 : 14 heures au plus.');
+  expect(lessonError({ ...form, start: '21:00', end: '22:00' }, [L(1, '07:00', '08:00')])).toMatch(/14 heures/);
+  expect(lessonError({ ...form, end: '22:00' }, [])).toBeNull();
 });
