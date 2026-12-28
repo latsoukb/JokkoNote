@@ -11,15 +11,15 @@ import ClassesPage from './ClassesPage';
 import ClassPage from './ClassPage';
 import DevoirsPage from './DevoirsPage';
 import HomePage from './HomePage';
+import SchoolPage from './SchoolPage';
 import SettingsPage from './SettingsPage';
 import { useTeacher } from '../context/TeacherContext';
 import { setArchived } from '../lib/classes';
-import * as sync from '../lib/classSync';
 import { human } from '../lib/errors';
 
 /** L'adresse dit tout : ?page=…&classe=…&onglet=…&devoir=…&copie=… — le bouton Retour du navigateur marche partout. */
 const TeacherPortal = () => {
-  const { teacher, classes, refreshClasses, devoirs, refreshDevoirs } = useTeacher();
+  const { classes, refreshClasses, devoirs, refreshDevoirs } = useTeacher();
   const sections = useSections();
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState(null); // 'new' | 'edit' | 'archive' | 'devoir'
@@ -45,8 +45,7 @@ const TeacherPortal = () => {
 
   const archive = async () => {
     try {
-      if (teacher.google) await setArchived(klass.id, true);
-      else await sync.archiveSyncClass(klass.id, true);
+      await setArchived(klass.id, true);
       go({ page: 'classes' });
       toast.success('Classe archivée : elle reste restaurable.');
     } catch (e) {
@@ -56,8 +55,7 @@ const TeacherPortal = () => {
   };
   const restore = async (id) => {
     try {
-      if (teacher.google) await setArchived(id, false);
-      else await sync.archiveSyncClass(id, false);
+      await setArchived(id, false);
       await Promise.all([refreshClasses(), refreshDevoirs()]);
       open(id);
       toast.success('Classe restaurée');
@@ -86,6 +84,7 @@ const TeacherPortal = () => {
     }
     if (page === 'reglages') return <SettingsPage />;
     if (page === 'administration') return <AdminPage />;
+    if (page === 'ecole') return <SchoolPage groupId={params.get('groupe')} go={go} />;
     if (page === 'devoirs') return <DevoirsPage go={go} onNewDevoir={() => setSheet('devoir')} />;
     if (page === 'accueil') return <HomePage go={go} onNewClass={() => setSheet('new')} onNewDevoir={() => setSheet('devoir')} />;
     if (klass) return <ClassPage klass={klass} tab={params.get('onglet')} go={go} onEdit={() => setSheet('edit')} onArchive={() => setSheet('archive')} />;

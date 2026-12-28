@@ -112,7 +112,7 @@ const token = async () => {
   if (!session) throw lost();
   return session.access_token;
 };
-const rpc = async (name, args) => {
+export const rpc = async (name, args) => {
   const path = `/rest/v1/rpc/${name}`;
   const used = await token();
   try {

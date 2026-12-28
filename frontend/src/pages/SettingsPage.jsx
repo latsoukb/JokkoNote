@@ -48,9 +48,37 @@ const NameSheet = ({ onClose }) => {
   );
 };
 
+const SchoolSheet = ({ ask, onClose }) => {
+  const [form, setForm] = useState({ name: '', city: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await ask(form.name, form.city);
+      toast.success('Demande envoyée');
+      onClose();
+    } catch (err) {
+      setError(human(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title="Administrer une école" description="La demande est vérifiée avant d’ouvrir l’emploi du temps." onClose={onClose}>
+      <form onSubmit={submit}>
+        <Field label="Nom de l’école"><input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} minLength={2} maxLength={120} required autoFocus /></Field>
+        <Field label="Ville"><input className="field" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} maxLength={60} required /></Field>
+        {error ? <p role="alert" className="mb-3 type-callout text-accent-text">{error}</p> : null}
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Envoi…' : 'Demander'}</Button>
+      </form>
+    </Sheet>
+  );
+};
+
 /** Profil, apparence, notifications, correction, déconnexion. */
 const SettingsPage = () => {
-  const { teacher, admin, logout, askAccess } = useTeacher();
+  const { teacher, admin, logout, askAccess, askSchoolAccess } = useTeacher();
   const { choice, setChoice } = useTheme();
   const [push, setPush] = useState(pushState);
   const [busy, setBusy] = useState(false);
@@ -68,7 +96,8 @@ const SettingsPage = () => {
     setBusy(false);
   };
 
-  const status = !teacher.google ? 'Ancien compte : messages seulement' : teacher.approved ? 'Enseignant vérifié' : 'Accès enseignant non demandé';
+  const school = teacher.school || {};
+  const status = teacher.approved ? 'Enseignant vérifié' : null;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -79,13 +108,13 @@ const SettingsPage = () => {
         <div className="min-w-0 flex-1 basis-44">
           <p className="break-words type-title">{teacher.displayName}</p>
           {teacher.email ? <p className="break-all type-callout text-label-2">{teacher.email}</p> : null}
-          <p className="mt-1 type-footnote font-semibold text-accent-text">{[status, admin !== null && 'Administrateur'].filter(Boolean).join(' · ')}</p>
+          <p className="mt-1 type-footnote font-semibold text-accent-text">{[status, school.status === 'approved' && `Administration : ${school.school}`, admin !== null && 'Administrateur SeNote'].filter(Boolean).join(' · ')}</p>
         </div>
-        {teacher.google ? <Button onClick={() => setSheet('name')}>Modifier le nom</Button> : null}
+        <Button onClick={() => setSheet('name')}>Modifier le nom</Button>
       </section>
-      {teacher.google ? <p className="-mt-4 mb-6 px-1 type-footnote text-label-2">Ta photo est celle de ton compte Google.</p> : null}
+      <p className="-mt-4 mb-6 px-1 type-footnote text-label-2">Ta photo est celle de ton compte Google.</p>
 
-      {teacher.google && !teacher.approved ? (
+      {!teacher.approved ? (
         <Group title="Enseigner">
           <Row title={teacher.pending ? 'Demande envoyée' : 'Accès enseignant'} detail={teacher.pending ? 'Elle est dans Administration, à valider.' : 'Pour créer tes propres classes.'}>
             {teacher.pending ? null : <Button variant="primary" onClick={() => askAccess().catch((e) => toast.error(human(e)))}>Demander</Button>}
@@ -93,14 +122,20 @@ const SettingsPage = () => {
         </Group>
       ) : null}
 
+      {school.status !== 'approved' ? (
+        <Group title="Administrer une école">
+          <Row title={school.status === 'pending' ? 'Demande envoyée' : 'Emploi du temps d’une école'} detail={school.status === 'pending' ? `${school.school}. Elle attend sa validation.` : 'Pour la direction ou le secrétariat : horaires des classes et jours sans cours.'}>
+            {school.status === 'pending' ? null : <Button onClick={() => setSheet('school')}>Demander</Button>}
+          </Row>
+        </Group>
+      ) : null}
+
       <h2 className="mb-2 px-1 type-headline">Apparence</h2>
       <Segmented label="Apparence" value={choice} onChange={setChoice} items={[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']]} />
 
-      {teacher.google ? (
         <Group title="Notifications">
           <li><Switch label="Me prévenir" detail={PUSH[push]} checked={push === 'on'} disabled={busy || !['on', 'off'].includes(push)} onChange={togglePush} /></li>
         </Group>
-      ) : null}
 
       {teacher.approved ? (
         <Group title="Correction avec SeNia" footer="La clé reste sur cet appareil.">
@@ -120,6 +155,7 @@ const SettingsPage = () => {
         </Row>
       </Group>
 
+      {sheet === 'school' ? <SchoolSheet ask={askSchoolAccess} onClose={() => setSheet(null)} /> : null}
       {sheet === 'name' ? <NameSheet onClose={() => setSheet(null)} /> : null}
       {sheet === 'gemini' ? <GeminiKey onClose={() => setSheet(null)} /> : null}
       {sheet === 'leave' ? (

@@ -16,18 +16,23 @@ const GoogleMark = () => (
 );
 
 const TEXT = {
-  ask: ['Demande ton accès', 'Chaque enseignant est vérifié avant d’entrer. Un geste suffit.'],
+  ask: ['Qui es-tu ?', 'Chaque accès est vérifié avant d’ouvrir JokooNote.'],
   pending: ['Demande envoyée', 'Ton accès attend sa validation. Tu pourras entrer dès qu’il sera accepté.'],
   rejected: ['Demande refusée', 'Cet accès n’a pas été accepté. Si c’est une erreur, refais une demande ou contacte l’administrateur.'],
   error: ['Compte non vérifié', ''],
 };
 
-/** Connexion, puis ce qui sépare un compte Google du bureau : l'accès enseignant. */
+const Choice = ({ title, detail, ...props }) => (
+  <button type="button" className="block min-h-16 w-full rounded-2xl bg-fill/15 px-4 py-3 text-left outline-none transition-[transform,background-color] duration-100 active:scale-[0.98] active:bg-fill/25 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60" {...props}>
+    <span className="block type-headline">{title}</span>
+    <span className="block type-footnote text-label-2">{detail}</span>
+  </button>
+);
+
+/** Connexion, puis ce qui sépare un compte Google du bureau : l'accès enseignant ou celui de l'administration d'une école. */
 const TeacherLogin = () => {
-  const { gate, check, logout, login, googleLogin, askAccess } = useTeacher();
-  const [legacy, setLegacy] = useState(false);
-  const [name, setName] = useState('');
-  const [password, setPassword] = useState('');
+  const { gate, check, logout, googleLogin, askAccess, askSchoolAccess } = useTeacher();
+  const [school, setSchool] = useState(null); // { name, city } : formulaire de l'administration ouvert
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [push, setPush] = useState(pushState);
@@ -65,15 +70,39 @@ const TeacherLogin = () => {
         ) : null}
         <h2 className="mt-5 type-title">{title}</h2>
         {text ? <p className="mt-1 type-body text-label-2">{text}</p> : null}
+        {(gate.kind === 'school' || gate.both) && gate.school && gate.status !== 'ask' ? <p className="mt-1 type-callout">Administration : {gate.school}</p> : null}
         {Alert}
+        {gate.status === 'ask' || gate.status === 'rejected' ? null : (
         <Button
           variant="primary"
           className="entry-cta mt-5 w-full"
           disabled={busy}
-          onClick={() => run(gate.status === 'ask' || gate.status === 'rejected' ? askAccess : check)}
+          onClick={() => run(check)}
         >
-          {gate.status === 'ask' ? 'Demander l’accès' : gate.status === 'rejected' ? 'Refaire une demande' : 'Vérifier à nouveau'}
+          Vérifier à nouveau
         </Button>
+        )}
+        {(gate.status === 'ask' || gate.status === 'rejected') && !school ? (
+          <div className="mt-5 space-y-2">
+            <Choice title="Enseignant" detail="Mes classes, les devoirs, les copies et les notes." disabled={busy} onClick={() => run(askAccess)} />
+            <Choice title="Administration d’une école" detail="L’emploi du temps de chaque classe et les jours sans cours." disabled={busy} onClick={() => setSchool({ name: '', city: '' })} />
+          </div>
+        ) : null}
+        {school ? (
+          <form className="mt-5" onSubmit={(e) => { e.preventDefault(); run(async () => { await askSchoolAccess(school.name, school.city); setSchool(null); }); }}>
+            <Field label="Nom de l’école"><input className="field" value={school.name} onChange={(e) => setSchool({ ...school, name: e.target.value })} minLength={2} maxLength={120} required autoFocus placeholder="Lycée Blaise Diagne" /></Field>
+            <Field label="Ville"><input className="field" value={school.city} onChange={(e) => setSchool({ ...school, city: e.target.value })} maxLength={60} required placeholder="Dakar" /></Field>
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={() => setSchool(null)}>Retour</Button>
+              <Button type="submit" variant="primary" className="flex-1" disabled={busy}>{busy ? 'Envoi…' : 'Demander'}</Button>
+            </div>
+          </form>
+        ) : null}
+        {gate.status === 'pending' && !school && !gate.both ? (
+          <Button variant="plain" className="mt-2 w-full" disabled={busy} onClick={() => (gate.kind === 'school' ? run(askAccess) : setSchool({ name: '', city: '' }))}>
+            {gate.kind === 'school' ? 'Demander aussi l’accès enseignant' : 'Demander aussi l’administration d’une école'}
+          </Button>
+        ) : null}
         {gate.status === 'pending' && push === 'off' ? (
           <Button variant="plain" className="mt-2 w-full" disabled={busy} onClick={() => run(async () => setPush(await enablePush()))}>Me prévenir de la réponse</Button>
         ) : null}
@@ -83,27 +112,13 @@ const TeacherLogin = () => {
   }
 
   return (
-    <EntryScreen footer={legacy ? null : <button type="button" onClick={() => setLegacy(true)}>Ancien compte avec identifiant</button>}>
+    <EntryScreen>
       <Button variant="primary" className="entry-cta entry-action w-full" disabled={busy} onClick={() => run(googleLogin)}>
         <span className="entry-google"><GoogleMark /></span>
         Se connecter avec Google
       </Button>
-      {legacy ? null : <p className="entry-note text-label-2">Classes, devoirs, copies et notes au même endroit.</p>}
+      <p className="entry-note text-label-2">Pour les enseignants et l’administration des écoles.</p>
       {Alert}
-      {legacy ? (
-        <form className="mt-6" onSubmit={(e) => { e.preventDefault(); run(() => login(name, password)); }}>
-          <Field label="Identifiant">
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="username" autoFocus />
-          </Field>
-          <Field label="Mot de passe">
-            <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-          </Field>
-          <div className="flex gap-2">
-            <Button className="flex-1" onClick={() => setLegacy(false)}>Annuler</Button>
-            <Button type="submit" className="flex-1" disabled={busy}>{busy ? 'Connexion…' : 'Entrer'}</Button>
-          </div>
-        </form>
-      ) : null}
     </EntryScreen>
   );
 };

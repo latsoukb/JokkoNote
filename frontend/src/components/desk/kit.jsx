@@ -100,16 +100,20 @@ export const State = ({ state }) => (
   <span className={cn('shrink-0 text-[13px] font-semibold tabular-nums', WORDS[state.tone])}>{state.label}</span>
 );
 
+// Beaucoup de rubriques sur un téléphone : la barre défile, celle qui est ouverte reste visible.
+const reveal = (el) => el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
 export const Segmented = ({ label, value, onChange, items }) => (
-  <div role="tablist" aria-label={label} className="mb-5 flex gap-1 rounded-xl bg-fill/15 p-1">
+  <div role="tablist" aria-label={label} className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-fill/15 p-1 [scrollbar-width:none]">
     {items.map(([id, text, count]) => (
       <button
         key={id}
+        ref={value === id ? reveal : undefined}
         type="button"
         role="tab"
         aria-selected={value === id}
         onClick={() => onChange(id)}
-        className={cn('min-h-10 flex-1 rounded-[0.6rem] px-2 type-callout font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent', value === id ? 'bg-surface shadow-sm dark:bg-fill/40' : 'text-label-2')}
+        className={cn('min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-[0.6rem] px-3 type-callout font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent', value === id ? 'bg-surface shadow-sm dark:bg-fill/40' : 'text-label-2')}
       >
         {text}{count ? ` · ${count}` : ''}
       </button>

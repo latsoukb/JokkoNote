@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardList, Home, Plus, Settings, ShieldCheck, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, Home, Plus, Settings, ShieldCheck, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import Avatar from '../Avatar';
 import Logo from '../Logo';
@@ -7,16 +7,17 @@ import { IconButton } from '../desk/kit';
 import { useTeacher } from '../../context/TeacherContext';
 import { toCorrect } from '../../lib/devoirs';
 
-/** Les rubriques ouvertes à ce compte. Un ancien compte n'a que ses classes et ses messages. */
+/** Les rubriques ouvertes à ce compte : enseignant, administration d'une école, administrateur de SeNote. */
 export const useSections = () => {
   const { teacher, admin, classes, devoirs } = useTeacher();
-  const desk = Boolean(teacher.google && teacher.approved);
+  const desk = Boolean(teacher.approved);
   const requests = classes.reduce((n, c) => n + c.requests.length, 0);
   const waiting = (devoirs?.list || []).reduce((n, d) => n + toCorrect(d), 0);
   return [
     desk && { id: 'accueil', label: 'Accueil', icon: Home },
     desk && { id: 'devoirs', label: 'Devoirs', icon: ClipboardList, count: waiting, about: 'à corriger' },
-    (desk || !teacher.google) && { id: 'classes', label: 'Classes', icon: Users, count: requests, about: requests > 1 ? 'demandes' : 'demande' },
+    desk && { id: 'classes', label: 'Classes', icon: Users, count: requests, about: requests > 1 ? 'demandes' : 'demande' },
+    teacher.school?.status === 'approved' && { id: 'ecole', label: 'Emploi du temps', short: 'Horaires', icon: CalendarDays },
     admin !== null && { id: 'administration', label: 'Administration', short: 'Admin', icon: ShieldCheck, count: admin, about: admin > 1 ? 'demandes' : 'demande' },
   ].filter(Boolean);
 };
@@ -50,7 +51,7 @@ const Sidebar = ({ sections, page, classId, go, onNewClass }) => {
           <>
             <div className="flex items-center justify-between pb-0.5 pl-3 pt-4">
               <h2 className="type-footnote font-semibold text-label-2">Mes classes</h2>
-              {teacher.google ? <IconButton icon={Plus} label="Nouvelle classe" className="text-label-2" onClick={onNewClass} /> : null}
+              <IconButton icon={Plus} label="Nouvelle classe" className="text-label-2" onClick={onNewClass} />
             </div>
             {classes.map((c) => (
               <SideRow
@@ -76,7 +77,7 @@ const Sidebar = ({ sections, page, classId, go, onNewClass }) => {
           <Avatar name={teacher.displayName} photo={teacher.photo} />
           <span className="min-w-0 flex-1">
             <span className="block truncate type-callout font-semibold">{teacher.displayName}</span>
-            <span className="block truncate type-caption text-label-2">{teacher.email || 'Ancien compte'}</span>
+            <span className="block truncate type-caption text-label-2">{teacher.email}</span>
           </span>
           <Settings size={18} aria-hidden="true" className="shrink-0 text-label-2" />
         </button>

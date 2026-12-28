@@ -4,6 +4,8 @@ import Avatar from '../components/Avatar';
 import { Button, Confirm, Group, Note, PageHead, Row, Segmented } from '../components/desk/kit';
 import { useTeacher } from '../context/TeacherContext';
 import { formatDate, levelLabel } from '../lib/devoirs';
+import Tablets from '../components/desk/Tablets';
+import * as ecole from '../lib/ecole';
 import * as db from '../lib/senote';
 import { human } from '../lib/errors';
 
@@ -20,7 +22,8 @@ const AdminPage = () => {
 
   const load = useCallback(async () => {
     try {
-      setData(await db.adminOverview());
+      const [overview, schools] = await Promise.all([db.adminOverview(), ecole.adminSchools()]);
+      setData({ ...overview, asks: schools.requests, schools: schools.schools, batches: schools.batches });
       setError('');
     } catch (e) {
       setError(human(e));
@@ -46,7 +49,7 @@ const AdminPage = () => {
 
   return (
     <>
-      <PageHead title="Administration" detail="Accès des enseignants et classes" />
+      <PageHead title="Administration" detail="Accès, écoles et tablettes" />
       {error ? <Note action={<Button onClick={load}>Réessayer</Button>}>{error}</Note> : null}
       {!data && !error ? <p className="py-16 text-center text-label-2" role="status">Chargement…</p> : null}
       {data ? (
@@ -54,12 +57,24 @@ const AdminPage = () => {
           label="Administration"
           value={tab}
           onChange={setTab}
-          items={[['demandes', 'Demandes', data.requests.length], ['enseignants', 'Enseignants', data.teachers.length], ['classes', 'Classes', data.classes.length]]}
+          items={[['demandes', 'Demandes', data.requests.length + data.asks.length], ['enseignants', 'Enseignants', data.teachers.length], ['classes', 'Classes', data.classes.length], ['ecoles', 'Écoles', data.schools.length], ['tablettes', 'Tablettes', data.batches.length]]}
         />
       ) : null}
       {data && tab === 'demandes' ? (
         <>
-          <Group title="En attente" empty="Aucune demande en attente.">
+          {data.asks.length ? (
+            <Group title="Administration d’école" footer="Vérifie auprès de l’école que cette personne y travaille : elle pourra bloquer et libérer ses tablettes.">
+              {data.asks.map((r) => (
+                <Row key={r.user_id} leading={<Avatar name={r.name} />} title={r.name} detail={`${r.school}, ${r.city} · ${r.email}${r.joins ? ' · rejoint une école déjà inscrite' : ''}`}>
+                  <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+                    <Button variant="destructive" disabled={busy} onClick={() => act(() => ecole.decideSchool(r.user_id, false), 'Demande refusée')}>Refuser</Button>
+                    <Button variant="primary" disabled={busy} onClick={() => act(() => ecole.decideSchool(r.user_id, true), `${r.name} peut entrer`)}>Valider</Button>
+                  </span>
+                </Row>
+              ))}
+            </Group>
+          ) : null}
+          <Group title="Enseignants" empty="Aucune demande en attente.">
             {data.requests.map((r) => (
               <Row key={r.user_id} leading={<Avatar name={r.name} />} title={r.name} detail={`${r.email} · ${formatDate(r.asked_at)}`}>
                 <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
@@ -92,13 +107,25 @@ const AdminPage = () => {
           ))}
         </Group>
       ) : null}
+      {data && tab === 'ecoles' ? (
+        data.schools.length ? data.schools.map((s) => (
+          <Group key={s.id} title={[s.name, s.city].filter(Boolean).join(', ')} empty="Aucun administrateur." footer={many(s.groups, 'classe')}>
+            {s.admins.map((a) => (
+              <Row key={a.user_id} leading={<Avatar name={a.name} />} title={a.name} detail={a.email}>
+                <Button variant="destructive" disabled={busy} onClick={() => setRevoking({ ...a, school: s.name })}>Retirer</Button>
+              </Row>
+            ))}
+          </Group>
+        )) : <Group empty="Aucune école inscrite. Son administration fait sa demande dans JokooNote." />
+      ) : null}
+      {data && tab === 'tablettes' ? <Tablets batches={data.batches} act={act} reload={load} /> : null}
       {revoking ? (
         <Confirm
           title={`Retirer l’accès de ${revoking.name} ?`}
-          description="JokooNote lui sera fermé. Ses classes, les devoirs et les copies sont conservés."
+          description={revoking.school ? `L’emploi du temps de ${revoking.school} est conservé et continue de s’appliquer.` : 'JokooNote lui sera fermé. Ses classes, les devoirs et les copies sont conservés.'}
           label="Retirer"
           destructive
-          onConfirm={() => act(() => db.revokeTeacher(revoking.user_id), 'Accès retiré')}
+          onConfirm={() => act(() => (revoking.school ? ecole.revokeSchool(revoking.user_id) : db.revokeTeacher(revoking.user_id)), 'Accès retiré')}
           onClose={() => setRevoking(null)}
         />
       ) : null}

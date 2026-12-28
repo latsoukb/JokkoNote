@@ -4,6 +4,7 @@
  */
 import * as db from './senote';
 import * as sync from './classSync';
+import { linkClass, teacherSchools } from './ecole';
 
 const fromDb = (c) => ({
   id: c.sync_id, uuid: c.id, name: c.name, level: c.level, series: c.series, members: c.members, requests: c.requests || [],
@@ -11,13 +12,14 @@ const fromDb = (c) => ({
   joinCode: c.join_code === c.sync_id.replace(/-/g, '') ? c.sync_id : c.join_code,
 });
 
-/** { classes, archived, messaging } — `messaging` : false si le serveur de messages ne répond pas. */
+/** { classes, archived, messaging, schools } — `messaging` : false si le serveur de messages ne répond pas. */
 export const loadClasses = async (teacherId) => {
-  const [mine, gone, details, messages] = await Promise.all([
+  const [mine, gone, details, messages, official] = await Promise.all([
     db.teacherClasses(),
     db.archivedClasses(),
     db.classDetails().catch(() => []),
     sync.fetchSyncClasses(teacherId).catch(() => null),
+    teacherSchools().catch(() => ({ schools: [], links: {} })),
   ]);
   let classes = mine.map(fromDb);
   const archived = gone.map((c) => ({ id: c.sync_id, name: c.name }));
@@ -31,16 +33,22 @@ export const loadClasses = async (teacherId) => {
     }
   }
   const about = new Map(details.map((d) => [d.sync_id, d]));
-  classes = classes.map((c) => ({ ...c, school: about.get(c.id)?.school }));
+  classes = classes.map((c) => ({ ...c, school: about.get(c.id)?.school, groupId: official.links[c.id] || null }));
   classes.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  return { classes, archived, messaging: Boolean(messages) };
+  return { classes, archived, messaging: Boolean(messages), schools: official.schools };
 };
 
 /** La base crée la classe et son code en une fois (messagerie comprise). */
-export const createClass = (data) => sync.newClass(data);
+export const createClass = async ({ groupId, ...data }) => {
+  const made = await sync.newClass(data);
+  // La classe existe déjà : si le lien échoue, il se refait par « Modifier ».
+  const linked = !groupId || await linkClass(made.code, groupId).then(() => true, () => false);
+  return { ...made, linked };
+};
 
-export const editClass = async (klass, { name, level, series }) => {
+export const editClass = async (klass, { name, level, series, groupId }) => {
   await db.saveClass({ syncId: klass.id, name, level, series });
+  if (groupId !== klass.groupId) await linkClass(klass.id, groupId);
   await sync.renameSyncClass(klass.id, name).catch(() => {});
 };
 

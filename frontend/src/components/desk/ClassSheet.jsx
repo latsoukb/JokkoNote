@@ -4,7 +4,6 @@ import { Button, Field, Sheet } from './kit';
 import { useTeacher } from '../../context/TeacherContext';
 import { LEVELS, LYCEE, SERIES, SUBJECTS } from '../../lib/devoirs';
 import { createClass, editClass } from '../../lib/classes';
-import * as sync from '../../lib/classSync';
 import { human } from '../../lib/errors';
 
 // L'école revient d'une classe à l'autre : on ne la retape pas.
@@ -17,10 +16,17 @@ const lastSchool = () => {
   }
 };
 
+const schoolLabel = (s) => [s.name, s.city].filter(Boolean).join(', ');
+
 const ClassSheet = ({ klass, onClose, onSaved }) => {
-  const { teacher, refreshClasses } = useTeacher();
+  const { schools, refreshClasses } = useTeacher();
   const [name, setName] = useState(klass?.name || '');
   const [school, setSchool] = useState(lastSchool);
+  // École inscrite : on choisit sa vraie classe, l'horaire suit. Sinon, tout s'écrit à la main.
+  const [official, setOfficial] = useState(() => (schools.find((s) => s.name === lastSchool()) || (schools.length === 1 && !lastSchool() ? schools[0] : null))?.id || '');
+  const [groupId, setGroupId] = useState(klass?.groupId || '');
+  const place = schools.find((s) => s.id === official) || null;
+  const room = place?.groups.find((g) => g.id === groupId) || null;
   const [subject, setSubject] = useState('');
   const [group, setGroup] = useState('');
   const [level, setLevel] = useState(klass?.level || '');
@@ -31,25 +37,24 @@ const ClassSheet = ({ klass, onClose, onSaved }) => {
   const submit = async (e) => {
     e.preventDefault();
     if (klass && !name.trim()) return setError('Donne un nom à la classe.');
-    if (!klass && (school.trim().length < 2 || subject.trim().length < 2 || !group.trim())) {
+    if (!klass && ((place ? 9 : school.trim().length) < 2 || subject.trim().length < 2 || !(place ? room : group.trim()))) {
       return setError('Remplis l’école, la matière et la classe.');
     }
     setBusy(true);
     setError('');
-    const data = { name: name.trim(), level, series: LYCEE.includes(level) ? series : '' };
+    const data = { name: name.trim(), level, series: LYCEE.includes(level) ? series : '', groupId: groupId || null };
     try {
       if (klass) {
-        if (teacher.google) await editClass(klass, data);
-        else await sync.renameSyncClass(klass.id, data.name);
+        await editClass(klass, data);
       } else {
-        const made = await createClass({ school, subject, group, level, series: data.series });
+        const made = await createClass({ school: place?.name || school, subject, group: room?.name || group, level, series: data.series, groupId: place ? groupId : null });
         try {
           localStorage.setItem(SCHOOL_KEY, made.school);
         } catch {
           /* à retaper la prochaine fois */
         }
         await refreshClasses();
-        toast.success('Classe créée', { description: `Code : ${made.code}`, duration: 10_000 });
+        toast.success('Classe créée', { description: made.linked ? `Code : ${made.code}` : `Code : ${made.code}. L’emploi du temps n’a pas pu être relié : ouvre « Modifier ».`, duration: 10_000 });
         onSaved(made.code);
         onClose();
         return undefined;
@@ -68,14 +73,36 @@ const ClassSheet = ({ klass, onClose, onSaved }) => {
     <Sheet title={klass ? 'Modifier la classe' : 'Nouvelle classe'} description={klass ? `Code : ${klass.id}` : undefined} onClose={onClose}>
       <form onSubmit={submit}>
         {klass ? (
-          <Field label="Nom de la classe">
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />
-          </Field>
+          <>
+            <Field label="Nom de la classe">
+              <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />
+            </Field>
+            {schools.length ? (
+              <Field label="Emploi du temps de l’école">
+                <select className="field" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  <option value="">Aucun</option>
+                  {schools.map((s) => (
+                    <optgroup key={s.id} label={schoolLabel(s)}>
+                      {s.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
+            ) : null}
+          </>
         ) : (
           <>
-            <Field label="École">
+            {schools.length ? (
+              <Field label="École">
+                <select className="field" value={official} onChange={(e) => { setOfficial(e.target.value); setGroupId(''); }}>
+                  {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s)}</option>)}
+                  <option value="">Autre école, sans emploi du temps</option>
+                </select>
+              </Field>
+            ) : null}
+            {place ? null : <Field label={schools.length ? 'Nom de l’école' : 'École'}>
               <input className="field" value={school} onChange={(e) => setSchool(e.target.value)} maxLength={120} placeholder="Lycée Lamine Guèye, Dakar" autoFocus={!school} />
-            </Field>
+            </Field>}
             <Field label="Matière">
               <input className="field" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={60} list="subjects" placeholder="Mathématiques" autoFocus={Boolean(school)} />
               <datalist id="subjects">
@@ -83,11 +110,15 @@ const ClassSheet = ({ klass, onClose, onSaved }) => {
               </datalist>
             </Field>
             <Field label="Classe">
-              <input className="field" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={30} placeholder="3e A" />
+              {place ? (
+                <select className="field" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  <option value="">{place.groups.length ? 'Choisir' : 'Aucune classe : vois avec l’administration de l’école'}</option>
+                  {place.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              ) : <input className="field" value={group} onChange={(e) => setGroup(e.target.value)} maxLength={30} placeholder="3e A" />}
             </Field>
           </>
         )}
-        {teacher.google ? (
           <div className="flex gap-3">
             <Field label="Niveau (SeNia s’y adapte)" className="min-w-0 flex-1">
               <select className="field" value={level} onChange={(e) => setLevel(e.target.value)}>
@@ -104,7 +135,6 @@ const ClassSheet = ({ klass, onClose, onSaved }) => {
               </Field>
             ) : null}
           </div>
-        ) : null}
         {error ? <p role="alert" className="mb-3 text-[14px] text-accent-text">{error}</p> : null}
         <Button type="submit" variant="primary" className="w-full" disabled={busy}>
           {busy ? 'Enregistrement…' : klass ? 'Enregistrer' : 'Créer la classe'}

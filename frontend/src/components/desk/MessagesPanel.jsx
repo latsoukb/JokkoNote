@@ -9,19 +9,16 @@ import { messagingRoom } from '../../lib/classes';
 import { formatDate } from '../../lib/devoirs';
 import { human } from '../../lib/errors';
 
-/** Messages et fichiers aux élèves connectés à leur compte et aux tablettes inscrites (fonctions `jokko_*`). */
+/** Messages et fichiers aux élèves de la classe (fonctions `jokko_*`). */
 const MessagesPanel = ({ klass }) => {
-  const { teacher, refreshClasses, pulse } = useTeacher();
+  const { teacher, pulse } = useTeacher();
   const [room, setRoom] = useState(null);
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [files, setFiles] = useState([]);
   const [chosen, setChosen] = useState(null); // comptes choisis ; null : toute la classe
-  const [target, setTarget] = useState(''); // une seule tablette
   const [deadline, setDeadline] = useState('');
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
   const [busy, setBusy] = useState('');
   const [confirm, setConfirm] = useState(null);
   const fileRef = useRef(null);
@@ -68,7 +65,6 @@ const MessagesPanel = ({ klass }) => {
       const payload = sync.buildCommPayload({
         title, body, attachments: files, teacherId: teacher.id, teacherName: teacher.displayName,
         deadlineAt: deadline ? new Date(deadline).getTime() : null,
-        targetDeviceIds: target ? [target] : null,
       });
       if (chosen) await sync.messageStudents(klass.id, payload, chosen);
       else await sync.pushClassCommunication(klass.id, payload);
@@ -86,7 +82,6 @@ const MessagesPanel = ({ klass }) => {
       : <p className="py-8 text-center text-label-2" role="status">Connexion à la messagerie…</p>;
   }
 
-  const students = room.students || [];
   const members = klass.members || [];
   const nameOf = (id) => members.find((m) => m.user_id === id)?.name || 'élève parti';
   const sent = room.communications || [];
@@ -95,15 +90,7 @@ const MessagesPanel = ({ klass }) => {
     <>
       {error ? <Note action={<Button onClick={load}>Réessayer</Button>}>{error}</Note> : null}
       <form onSubmit={send} className="card mb-6 p-4">
-        {target ? null : <Students members={members} value={chosen} onChange={setChosen} />}
-        {students.length && !chosen ? (
-          <Field label="Ou une seule tablette">
-            <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
-              <option value="">Non</option>
-              {students.map((s) => <option key={s.deviceId} value={s.deviceId}>{s.displayName}</option>)}
-            </select>
-          </Field>
-        ) : null}
+        <Students members={members} value={chosen} onChange={setChosen} />
         <Field label="Titre"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></Field>
         <Field label="Message"><textarea className="field py-2.5" rows={3} value={body} onChange={(e) => setBody(e.target.value)} maxLength={4000} /></Field>
         <Field label="Échéance (facultatif)"><input type="datetime-local" className="field" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field>
@@ -132,45 +119,14 @@ const MessagesPanel = ({ klass }) => {
         ))}
       </Group>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!code.trim()) return;
-          run('enroll', async () => {
-            await sync.enrollStudent(klass.id, code, name || 'Élève');
-            setCode('');
-            setName('');
-            toast.success('Tablette inscrite');
-            refreshClasses();
-          });
-        }}
-        className="card mb-4 p-4"
-      >
-        <p className="mb-3 text-[14px] text-label-2">Les élèves connectés à leur compte reçoivent déjà les messages. Tablette sans compte : inscris-la avec les 8 caractères affichés dans SeNote, Réception.</p>
-        <div className="flex flex-wrap gap-3">
-          <Field label="Code de la tablette" className="min-w-0 flex-1 basis-40"><input className="field font-mono uppercase" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></Field>
-          <Field label="Prénom" className="min-w-0 flex-1 basis-40"><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        </div>
-        <Button type="submit" className="w-full" disabled={busy === 'enroll'}>Inscrire la tablette</Button>
-      </form>
-      <Group title={`Tablettes · ${students.length}`} empty="Aucune tablette inscrite.">
-        {students.map((s) => (
-          <Row key={s.deviceId} title={s.displayName} detail={s.deviceId.replace(/^dev-/, '').slice(0, 8).toUpperCase()}>
-            <Button variant="destructive" onClick={() => setConfirm({ student: s })}>Retirer</Button>
-          </Row>
-        ))}
-      </Group>
-
       {confirm ? (
         <Confirm
-          title={confirm.message ? 'Supprimer ce message ?' : `Retirer la tablette de ${confirm.student.displayName} ?`}
-          description={confirm.message ? 'Il ne sera plus visible par les élèves.' : 'Elle ne recevra plus les messages de la classe.'}
-          label={confirm.message ? 'Supprimer' : 'Retirer'}
+          title="Supprimer ce message ?"
+          description="Il ne sera plus visible par les élèves."
+          label="Supprimer"
           destructive
           onClose={() => setConfirm(null)}
-          onConfirm={() => run('remove', () => (confirm.message
-            ? sync.deleteCommunication(klass.id, confirm.message.id)
-            : sync.removeStudent(klass.id, confirm.student.deviceId)))}
+          onConfirm={() => run('remove', () => sync.deleteCommunication(klass.id, confirm.message.id))}
         />
       ) : null}
     </>
