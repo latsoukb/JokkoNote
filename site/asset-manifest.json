@@ -1,14 +1,14 @@
 {
   "files": {
-    "main.css": "/JokkoNote/static/css/main.22e0812e.css",
-    "main.js": "/JokkoNote/static/js/main.a4c58fc1.js",
+    "main.css": "/JokkoNote/static/css/main.419d9199.css",
+    "main.js": "/JokkoNote/static/js/main.8749d519.js",
     "static/js/52.4caabcbd.chunk.js": "/JokkoNote/static/js/52.4caabcbd.chunk.js",
     "static/js/82.4fbeda70.chunk.js": "/JokkoNote/static/js/82.4fbeda70.chunk.js",
-    "static/js/239.35667523.chunk.js": "/JokkoNote/static/js/239.35667523.chunk.js",
+    "static/js/239.1fbbefaa.chunk.js": "/JokkoNote/static/js/239.1fbbefaa.chunk.js",
     "index.html": "/JokkoNote/index.html"
   },
   "entrypoints": [
-    "static/css/main.22e0812e.css",
-    "static/js/main.a4c58fc1.js"
+    "static/css/main.419d9199.css",
+    "static/js/main.8749d519.js"
   ]
 }
